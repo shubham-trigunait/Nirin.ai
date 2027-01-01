@@ -38,7 +38,7 @@ You need a computer for about 30 minutes. Steps 1 to 4 are enough to go live.
 7. **Instagram (optional):** you need a business or creator account linked to a Facebook Page, and a Meta developer app with Instagram API with Facebook Login. Add `INSTAGRAM_TOKEN` (ideally a long-lived system user token) and `INSTAGRAM_USER_ID`. A normal token expires after about 60 days.
 8. **X (optional):** buy credits at console.x.com, set a spending limit, and add `X_BEARER_TOKEN`.
 
-9. **Connect YouTube (optional):** in the same Google Cloud project, set up the OAuth consent screen and create an OAuth client of type Web application. Add the redirect address `https://nirin.in/api/connect/youtube/callback`. Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `SITE_URL` (`https://nirin.in`). Google must verify the app before more than 100 people can use it.
+9. **Connect YouTube:** lets people sign in and use their own YouTube for suggestions. No API key is needed for this. In Google Cloud, enable **YouTube Data API v3**, set up the consent screen (External), add the `youtube.readonly` scope and yourself as a test user, and create an OAuth client of type Web application. Its redirect address is shown on `/manage`. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. `CRON_SECRET` must be 16 or more characters, because it also locks the stored connections; changing it means everyone connects again. In Testing, connections end after 7 days and only listed test users can connect. Google must verify the app before the public can.
 
 Redeploy after changing any variable. Vercel's free plan is for personal, non-commercial use, so move to a paid plan before running ads or charging.
 

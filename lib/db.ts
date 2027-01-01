@@ -58,6 +58,20 @@ alter table views enable row level security;
 alter table profiles enable row level security;
 `;
 
+/** Second upgrade: people's own connected accounts, and what was found for each person. */
+const UPGRADE_2 = `
+select pg_advisory_xact_lock(7342);
+create table if not exists connections (
+  visitor text not null, platform text not null, name text not null default '', secret text not null,
+  state text not null default 'working', note text not null default '', found int not null default 0,
+  synced_at timestamptz, searched_at timestamptz, created_at timestamptz not null default now(), primary key (visitor, platform));
+create table if not exists picks (
+  visitor text not null, item_id int not null references items(id) on delete cascade,
+  created_at timestamptz not null default now(), primary key (visitor, item_id));
+alter table connections enable row level security;
+alter table picks enable row level security;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -83,6 +97,8 @@ async function init(): Promise<Runner> {
   if (!ready) await db.exec(SCHEMA);
   const [{ current }] = await db.query(`select to_regclass('public.profiles') is not null as current`);
   if (!current) await db.exec(UPGRADE);
+  const [{ linked }] = await db.query(`select to_regclass('public.connections') is not null as linked`);
+  if (!linked) await db.exec(UPGRADE_2);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);

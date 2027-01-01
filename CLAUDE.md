@@ -8,6 +8,7 @@ Next.js App Router, TypeScript, Postgres (PGlite locally when `DATABASE_URL` is 
 - `lib/persona.ts`: the questions, goals, tags and what each answer does to the feed. Questions are option-only, and never about health, religion, politics or family.
 - `lib/summary.ts`: bullet summaries, robots.txt check, fallback to opening lines. `lib/safety.ts`: adult word filter.
 - `lib/visitor.ts`: the anonymous profile. `app/api/me` changes it, `app/api/follow` adds accounts.
+- `lib/connect.ts`: a person's own YouTube. Tokens are sealed by `lib/vault.ts`. Never log or return them, and ask only for `youtube.readonly`. `lib/admit.ts`: the one door every item passes through.
 - `lib/feed.ts`: ranking and filters. `components/Slide.tsx`: one item and its embed.
 - `app/manage`: admin. Every server action must call `requireAdmin()` first.
 - `lib/db.ts` creates tables, then runs `UPGRADE` if the newest table is missing. For another change, add a new step in the same way and extend `tests/upgrade.test.ts`.

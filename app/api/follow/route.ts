@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { accessToken } from '@/lib/connect';
 import { q } from '@/lib/db';
 import { identify as readLink } from '@/lib/sources/link';
 import { findChannel } from '@/lib/sources/youtube';
@@ -27,16 +28,17 @@ export async function POST(req: NextRequest) {
     const name = clean(raw);
     let f: { handle: string; label: string; url: string };
     if (platform === 'youtube') {
-      if (!process.env.YOUTUBE_API_KEY) return fail('YouTube is not switched on yet');
       if (!/^[\w.·-]{2,40}$/.test(name)) return fail('Use the channel’s @handle');
-      const ch = await findChannel(name);
+      const token = process.env.YOUTUBE_API_KEY ? undefined : await accessToken(id);
+      if (token === null) return fail('Connect YouTube first');
+      const ch = await findChannel(name, token);
       f = { handle: ch.id, label: ch.title, url: `https://www.youtube.com/channel/${ch.id}` };
     } else if (platform === 'instagram' && /^[\w.]{1,30}$/.test(name)) f = { handle: name.toLowerCase(), label: `@${name}`, url: `https://www.instagram.com/${name.toLowerCase()}/` };
     else if (platform === 'x' && /^\w{1,15}$/.test(name)) f = { handle: name.toLowerCase(), label: `@${name}`, url: `https://x.com/${name.toLowerCase()}` };
     else return fail('Use the account’s @username');
-    const [{ n }] = await q('select count(*)::int as n from follows where visitor=$1 and platform=$2', [id, platform]);
+    const [{ n }] = await q(`select count(*)::int as n from follows where visitor=$1 and platform=$2 and via='added'`, [id, platform]);
     if (n >= MAX) return fail(`You can follow up to ${MAX} here. Remove one first`);
-    await q(`insert into follows (visitor, platform, handle, label, url) values ($1,$2,$3,$4,$5) on conflict do nothing`, [id, platform, f.handle, f.label, f.url]);
+    await q(`insert into follows (visitor, platform, handle, label, url) values ($1,$2,$3,$4,$5) on conflict (visitor, platform, handle) do update set via='added'`, [id, platform, f.handle, f.label, f.url]);
     return remember(NextResponse.json({ message: `Added ${f.label}. Their informative posts join your feed after the next daily update` }));
   } catch (e) { return fail(e instanceof TypeError ? 'Paste the full link, starting with https://' : (e as Error).message.slice(0, 200)); }
 }
@@ -44,7 +46,9 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const b = await req.json().catch(() => null);
   const { id } = identify(req);
-  if (b?.all) await q('delete from follows where visitor=$1 and platform=$2', [id, String(b.platform)]);
-  else await q('delete from follows where visitor=$1 and platform=$2 and handle=$3', [id, String(b?.platform), String(b?.handle)]);
+  // Channels that came from YouTube are remembered as hidden, so the next update does not bring them back.
+  await q(`update follows set via='hidden' where visitor=$1 and platform=$2 and via='import' and ($3::text is null or handle=$3::text)`, [id, String(b?.platform), b?.all ? null : String(b?.handle)]);
+  if (b?.all) await q(`delete from follows where visitor=$1 and platform=$2 and via='added'`, [id, String(b.platform)]);
+  else await q(`delete from follows where visitor=$1 and platform=$2 and handle=$3 and via='added'`, [id, String(b?.platform), String(b?.handle)]);
   return NextResponse.json({ ok: true });
 }

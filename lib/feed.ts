@@ -29,7 +29,8 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
          i.score + greatest(-30, least(25, 4 * coalesce((select sum(vote) from reactions r where r.item_id = i.id), 0)))
            + greatest(-40, least(45, coalesce((select sum(w.value::int) from jsonb_each_text($5::text::jsonb) w
                where position(' ' || w.key || ' ' in i.tags || ' f:' || i.format || ' ') > 0), 0)))
-           + case when exists (select 1 from follows f where f.visitor = $1 and lower(rtrim(f.url, '/')) = lower(rtrim(coalesce(i.creator_url, ''), '/'))) then 25 else 0 end
+           + case when exists (select 1 from follows f where f.visitor = $1 and f.via <> 'hidden' and lower(rtrim(f.url, '/')) = lower(rtrim(coalesce(i.creator_url, ''), '/'))) then 25 else 0 end
+           + case when exists (select 1 from picks k where k.visitor = $1 and k.item_id = i.id) then 18 else 0 end
            - case when exists (select 1 from views v where v.visitor = $1 and v.item_id = i.id and v.at < $6::timestamptz) then 70 else 0 end
            - case when me.vote = -1 then 200 else 0 end
            - 1.5 * extract(epoch from now() - i.published_at) / 86400 as heat

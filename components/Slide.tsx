@@ -1,5 +1,6 @@
 'use client';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ago } from '@/lib/ago';
 import { send } from '@/lib/send';
 import { PLATFORMS, type FeedItem } from '@/lib/types';
 import { Icon } from './Icons';
@@ -15,10 +16,6 @@ function embedUrl(i: FeedItem, auto: boolean): string | null {
     case 'linkedin': return `https://www.linkedin.com/embed/feed/update/${i.embed_id}`;
     default: return null;
   }
-}
-export function ago(iso: string) {
-  const d = Math.floor((Date.now() - +new Date(iso)) / 86400_000);
-  return d < 1 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? `${d} days ago` : new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 const site = (i: FeedItem) => (i.platform === 'web' ? new URL(i.url).hostname.replace(/^www\./, '') : PLATFORMS[i.platform]);
 

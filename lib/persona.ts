@@ -105,3 +105,20 @@ export function tuned(a: Answers, goals: string[]): string {
   const top = Object.entries(weights(a, goals)).filter(([k, v]) => v >= 7 && k in TAGS && k !== 'basics' && k !== 'advanced').sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k]) => TAGS[k as Tag]);
   return top.length ? `Your feed leans towards ${top.map((t, i) => (t === 'AI' ? t : t[0].toLowerCase() + t.slice(1))).join(' and ')}` : 'Your feed is not personal yet';
 }
+
+const INDUSTRY: Record<string, string> = { shipping: 'shipping and logistics', software: 'software industry', finance: 'banking and finance', retail: 'retail and e-commerce', manufacturing: 'manufacturing', health: 'healthcare industry', education: 'education sector', media: 'media and marketing', energy: 'energy industry', government: 'public sector' };
+const WANT: Record<string, string> = { 'skill:communication': 'communication skills at work', 'skill:strategy': 'strategic thinking', 'skill:data': 'data analysis skills', 'skill:ai': 'how to use AI at work', 'skill:leadership': 'leadership skills', 'skill:time': 'time management at work',
+  'goal:promotion': 'how to get promoted', 'goal:switch': 'job interview advice', 'goal:ai': 'how to use AI at work', 'goal:business': 'how to start a business', 'goal:expert': 'career growth', 'goal:lead': 'how to lead a team', 'role:product': 'product management', 'role:engineering': 'software engineering', 'role:operations': 'operations management', 'role:sales': 'sales and marketing strategy', 'role:data': 'data analytics', 'role:design': 'product design', 'role:people': 'people management', 'role:student': 'career advice for students' };
+export type Query = { text: string; length: 'short' | 'medium'; topicId?: number };
+
+/** What to look for on YouTube for one person: their answers first, then the topics they chose, a different one each day. */
+export function searches(a: Answers, topics: { id: number; name: string }[], day: number): Query[] {
+  const wants = ['skill', 'goal', 'role'].map((k) => WANT[`${k}:${a[k]}`]).filter(Boolean), field = INDUSTRY[a.industry];
+  const out: Query[] = [];
+  if (wants[0]) out.push({ text: wants[0], length: 'short' });
+  if (wants[day % (wants.length || 1)] && field) out.push({ text: `${wants[day % wants.length]} in ${field}`, length: 'medium' });
+  if (field) out.push({ text: `${field} explained`, length: 'short' }, { text: `future of ${field}`, length: 'medium' });
+  for (let i = 0; out.length < 5 && i < Math.min(topics.length, 4); i++) { const t = topics[(day + i) % topics.length]; out.push({ text: `${t.name} explained`, length: i % 2 ? 'medium' : 'short', topicId: t.id }); }
+  const only = a.style === 'short' ? 'short' : a.style === 'long' ? 'medium' : null;
+  return out.slice(0, 5).map((q) => ({ ...q, length: only ?? q.length }));
+}

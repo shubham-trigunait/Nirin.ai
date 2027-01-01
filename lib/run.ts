@@ -1,4 +1,6 @@
-import { classify, PUBLISH_AT, type Verdict } from './classify';
+import { admit, votes } from './admit';
+import { classify, PUBLISH_AT } from './classify';
+import { syncAll } from './connect';
 import { q } from './db';
 import * as ig from './sources/instagram';
 import * as web from './sources/web';
@@ -21,14 +23,6 @@ function gather(s: Source): Promise<Candidate[]> {
     case 'feed': return web.feed(s.value);
     case 'hn_search': return web.hackerNews(s.value);
   }
-}
-
-export async function store(c: Candidate, v: Partial<Verdict> & { topicId: number | null; score: number; reason: string }, status: string) {
-  const rows = await q<{ id: number }>(
-    `insert into items (platform,url,title,excerpt,creator,creator_url,thumb,embed_id,format,topic_id,score,reason,status,published_at,tags,judged_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15,$16) on conflict (url) do nothing returning id`,
-    [c.platform, canonical(c.url), c.title, c.excerpt, c.creator, c.creatorUrl, c.thumb, c.embedId, c.format, v.topicId, v.score, v.reason, status, c.publishedAt, v.tags || ' none ', v.by ?? 'keywords']);
-  return rows[0]?.id ?? null;
 }
 
 /** YouTube's rules require stored details to be refreshed within 30 days. Videos that are gone are removed. */
@@ -55,7 +49,7 @@ async function followed(): Promise<Follow[]> {
   const out: Follow[] = [];
   for (const [platform, cap, key] of caps) {
     if (process.env[key]) out.push(...(await q<Follow>(
-      `select platform, handle, max(last_run) as last_run from follows where platform=$1 group by 1,2 order by count(*) desc, handle limit ${cap}`, [platform])));
+      `select platform, handle, max(last_run) as last_run from follows where platform=$1 and via='added' group by 1,2 order by count(*) desc, handle limit ${cap}`, [platform])));
   }
   return out;
 }
@@ -126,32 +120,15 @@ export async function collect(): Promise<string> {
       }
     }));
 
-    const urls = [...found.keys()];
-    const known = new Set(urls.length
-      ? (await q<{ url: string }>('select url from items where url in (select jsonb_array_elements_text($1::text::jsonb))', [JSON.stringify(urls)])).map((r) => r.url)
-      : []);
-    const fresh = urls.filter((u) => !known.has(u)).map((u) => found.get(u)!)
-      .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt)).slice(0, MAX_NEW);
-
-    const taste = async (dir: string, test: string) => (await q<{ title: string }>(
-      `select i.title from items i join reactions r on r.item_id = i.id group by i.id having sum(r.vote) ${test} order by sum(r.vote) ${dir}, max(r.updated_at) desc limit 10`)).map((r) => r.title);
-    const votes = { liked: await taste('desc', '> 0'), disliked: await taste('asc', '< 0') };
-    const { verdicts, problem } = await classify(fresh, topics, votes);
-
-    let added = 0;
-    const bodies = new Map<number, string>();
-    for (const [i, c] of fresh.entries()) {
-      const keep = verdicts[i].topicId != null && verdicts[i].score >= PUBLISH_AT;
-      // Rejected items are kept out of the feed but remembered, so they are not judged again tomorrow.
-      const id = await store(c, verdicts[i], keep ? 'published' : 'rejected');
-      if (id && keep) { added++; if (c.body) bodies.set(id, c.body); }
-    }
-    const dropped = process.env.ANTHROPIC_API_KEY ? await rejudge(topics, votes) : 0;
+    const taste = await votes();
+    const { added, looked, problem, bodies } = await admit([...found.values()], topics, taste, MAX_NEW);
+    const dropped = process.env.ANTHROPIC_API_KEY ? await rejudge(topics, taste) : 0;
     const summaries = await summarise(bodies);
+    const mine = await syncAll();
     await refreshYouTube().catch(() => {});
     await q(`delete from items i where created_at < now() - interval '120 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from follows where via='import' and created_at < now() - interval '30 days'`); // YouTube's limit on keeping account data
-    summary = `Added ${added} of ${fresh.length} new items.` + (summaries ? ` Summarised ${summaries}.` : '') + (dropped ? ` Removed ${dropped} weaker items.` : '') + (failed ? ` ${failed} sources failed.` : '') +
+    summary = `Added ${added} of ${looked} new items.` + (summaries ? ` Summarised ${summaries}.` : '') + (dropped ? ` Removed ${dropped} weaker items.` : '') + (mine ? ` Updated ${mine} connected ${mine === 1 ? 'account' : 'accounts'}.` : '') + (failed ? ` ${failed} sources failed.` : '') +
       (skipped ? ` ${skipped} sources are waiting for a key.` : '') + (problem ? ` AI tagging had a problem, so keywords were used: ${problem.slice(0, 160)}` : '');
     return summary;
   } finally {

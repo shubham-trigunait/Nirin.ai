@@ -113,3 +113,6 @@ label { display: block; font-weight: 600; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-height: 640px) { .slide .ask { gap: .65rem; padding-block: .5rem; } .slide .ask .avatar { display: none; } .slide .opts button { min-height: 46px; } }
+.tile { background: var(--wash); border-radius: 22px; padding: 1.2rem; margin-top: 1.25rem; } .tile[data-on] { background: color-mix(in srgb, #c9b3f2 42%, var(--paper)); } .page .tile p { margin: 0 0 .8rem; } .page .tile p.tiny { margin: .8rem 0 0; } .tile ul { margin: 0 0 1rem; padding-left: 1.2rem; } .tile li { padding: .15rem 0; } .page .tile .notice { background: var(--paper); } .page .tile .note { margin: .5rem 0 0; } .tile .note:empty { display: none; }
+.pulse { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; background: var(--accent); margin-right: .55rem; animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .25; } } @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.tile > .solid + .note + .link, .tile > .link { display: block; margin-top: .35rem; } .tile > .solid { margin-right: 1rem; }

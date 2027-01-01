@@ -1,6 +1,6 @@
 /** Invented items for trying the layout on your own computer. Refuses to touch a real database. */
 import { q } from '../lib/db';
-import { store } from '../lib/run';
+import { store } from '../lib/admit';
 import type { Candidate } from '../lib/types';
 
 async function main() {

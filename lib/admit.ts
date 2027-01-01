@@ -1,0 +1,39 @@
+import { classify, PUBLISH_AT, type Verdict } from './classify';
+import { q } from './db';
+import { canonical } from './text';
+import type { Candidate, Topic } from './types';
+
+export async function store(c: Candidate, v: Partial<Verdict> & { topicId: number | null; score: number; reason: string }, status: string) {
+  const rows = await q<{ id: number }>(
+    `insert into items (platform,url,title,excerpt,creator,creator_url,thumb,embed_id,format,topic_id,score,reason,status,published_at,tags,judged_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15,$16) on conflict (url) do nothing returning id`,
+    [c.platform, canonical(c.url), c.title, c.excerpt, c.creator, c.creatorUrl, c.thumb, c.embedId, c.format, v.topicId, v.score, v.reason, status, c.publishedAt, v.tags || ' none ', v.by ?? 'keywords']);
+  return rows[0]?.id ?? null;
+}
+
+export async function votes() {
+  const top = async (dir: string, test: string) => (await q<{ title: string }>(
+    `select i.title from items i join reactions r on r.item_id = i.id group by i.id having sum(r.vote) ${test} order by sum(r.vote) ${dir}, max(r.updated_at) desc limit 10`)).map((r) => r.title);
+  return { liked: await top('desc', '> 0'), disliked: await top('asc', '< 0') };
+}
+
+/** Everything enters the app here: drop what is known, check topic, quality and safety, then store. */
+export async function admit(list: Candidate[], topics: Topic[], taste: { liked: string[]; disliked: string[] }, max: number) {
+  const found = new Map<string, Candidate>();
+  for (const c of list) { const url = canonical(c.url); if (+new Date(c.publishedAt) > Date.now() - 60 * 86400_000 && !found.has(url)) found.set(url, c); }
+  const urls = [...found.keys()];
+  const known = new Set(urls.length
+    ? (await q<{ url: string }>('select url from items where url in (select jsonb_array_elements_text($1::text::jsonb))', [JSON.stringify(urls)])).map((r) => r.url) : []);
+  const fresh = urls.filter((u) => !known.has(u)).map((u) => found.get(u)!)
+    .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt)).slice(0, max);
+  const { verdicts, problem } = await classify(fresh, topics, taste);
+  let added = 0;
+  const bodies = new Map<number, string>();
+  for (const [i, c] of fresh.entries()) {
+    const keep = verdicts[i].topicId != null && verdicts[i].score >= PUBLISH_AT;
+    // Rejected items are kept out of the feed but remembered, so they are not judged again tomorrow.
+    const id = await store(c, verdicts[i], keep ? 'published' : 'rejected');
+    if (id && keep) { added++; if (c.body) bodies.set(id, c.body); }
+  }
+  return { added, looked: fresh.length, problem, bodies, urls };
+}

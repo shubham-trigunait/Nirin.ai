@@ -5,7 +5,8 @@ import { requireAdmin, signIn, signOut } from '@/lib/auth';
 import { classify } from '@/lib/classify';
 import { q } from '@/lib/db';
 import { COLORS } from '@/lib/defaults';
-import { collect, store } from '@/lib/run';
+import { store } from '@/lib/admit';
+import { collect } from '@/lib/run';
 import { fromLink } from '@/lib/sources/link';
 import { SOURCE_KINDS, type Topic } from '@/lib/types';
 

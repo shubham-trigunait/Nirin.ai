@@ -3,8 +3,10 @@ import { clip, decode } from '../text';
 import type { Candidate } from '../types';
 
 const API = 'https://www.googleapis.com/youtube/v3';
-const call = (path: string, params: Record<string, string>) =>
-  getJson(`${API}/${path}?${new URLSearchParams(params)}`, { 'x-goog-api-key': process.env.YOUTUBE_API_KEY! });
+/** With a person's own connection (token) no API key is needed. */
+type Token = string | undefined;
+const call = (path: string, params: Record<string, string>, token?: Token) =>
+  getJson(`${API}/${path}?${new URLSearchParams(params)}`, token ? { authorization: `Bearer ${token}` } : { 'x-goog-api-key': process.env.YOUTUBE_API_KEY! });
 
 export function seconds(iso: string): number {
   const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso ?? '');
@@ -12,10 +14,10 @@ export function seconds(iso: string): number {
 }
 
 /** YouTube has no "this is a Short" flag, so anything up to three minutes counts as one. */
-export async function videosById(ids: string[]): Promise<Candidate[]> {
+export async function videosById(ids: string[], token?: Token): Promise<Candidate[]> {
   const out: Candidate[] = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const data = await call('videos', { part: 'snippet,contentDetails,status', id: ids.slice(i, i + 50).join(','), maxResults: '50' });
+    const data = await call('videos', { part: 'snippet,contentDetails,status', id: ids.slice(i, i + 50).join(','), maxResults: '50' }, token);
     for (const v of data.items ?? []) {
       const len = seconds(v.contentDetails?.duration);
       if (!len || v.status?.embeddable === false || v.snippet.liveBroadcastContent !== 'none') continue;
@@ -35,20 +37,20 @@ export async function videosById(ids: string[]): Promise<Candidate[]> {
   return out;
 }
 
-export async function search(query: string, duration: 'short' | 'medium'): Promise<Candidate[]> {
+export async function search(query: string, duration: 'short' | 'medium', token?: Token): Promise<Candidate[]> {
   const after = new Date(Date.now() - 45 * 86400_000).toISOString();
   const data = await call('search', {
     part: 'id', type: 'video', q: query, videoDuration: duration, videoEmbeddable: 'true',
     order: 'relevance', publishedAfter: after, maxResults: '25', safeSearch: 'strict',
-  });
-  const found = await videosById((data.items ?? []).map((i: any) => i.id.videoId).filter(Boolean));
+  }, token);
+  const found = await videosById((data.items ?? []).map((i: any) => i.id.videoId).filter(Boolean), token);
   return duration === 'short' ? found.filter((v) => v.format === 'short') : found;
 }
 
 const who = (value: string): Record<string, string> => (/^UC[\w-]{22}$/.test(value) ? { id: value } : { forHandle: value.replace(/^@?/, '@') });
 
-export async function findChannel(value: string): Promise<{ id: string; title: string }> {
-  const ch = await call('channels', { part: 'snippet', ...who(value) });
+export async function findChannel(value: string, token?: Token): Promise<{ id: string; title: string }> {
+  const ch = await call('channels', { part: 'snippet', ...who(value) }, token);
   if (!ch.items?.[0]) throw new Error('No channel found with that name. Check the @handle on its YouTube page');
   return { id: ch.items[0].id, title: decode(ch.items[0].snippet.title) };
 }
@@ -59,4 +61,33 @@ export async function channel(value: string): Promise<Candidate[]> {
   if (!uploads) throw new Error('No channel found with that handle or ID');
   const list = await call('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: '15' });
   return videosById((list.items ?? []).map((i: any) => i.contentDetails.videoId));
+}
+
+/** Newest uploads of many channels. A channel's uploads playlist is its ID with UU in place of UC. */
+export async function latest(channels: string[], token: string, each = 5): Promise<Candidate[]> {
+  const ids: string[] = [], queue = [...channels];
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      const list = await call('playlistItems', { part: 'contentDetails', playlistId: `UU${c.slice(2)}`, maxResults: String(each) }, token).catch((e) => { if (/^404/.test(e.message)) return { items: [] }; throw e; });
+      ids.push(...(list.items ?? []).map((i: any) => i.contentDetails.videoId));
+    }
+  }));
+  return videosById([...new Set(ids)], token);
+}
+
+export type Channel = { id: string; title: string };
+/** Who the person is, whom they follow, and whose videos they like most. The liked videos themselves are not kept. */
+export async function account(token: string): Promise<{ name: string; follows: Channel[]; likes: Channel[] }> {
+  const [mine, subs, liked] = await Promise.all([
+    call('channels', { part: 'snippet', mine: 'true' }, token),
+    call('subscriptions', { part: 'snippet', mine: 'true', order: 'relevance', maxResults: '50' }, token).catch(() => ({ items: [] })),
+    call('videos', { part: 'snippet', myRating: 'like', maxResults: '50' }, token).catch(() => ({ items: [] })),
+  ]);
+  const count = new Map<string, Channel & { n: number }>();
+  for (const v of liked.items ?? []) { const id = v.snippet.channelId, was = count.get(id); count.set(id, { id, title: decode(v.snippet.channelTitle), n: (was?.n ?? 0) + 1 }); }
+  return {
+    name: decode(mine.items?.[0]?.snippet?.title ?? 'your account'),
+    follows: (subs.items ?? []).map((s: any) => ({ id: s.snippet.resourceId.channelId, title: decode(s.snippet.title) })),
+    likes: [...count.values()].sort((a, b) => b.n - a.n),
+  };
 }

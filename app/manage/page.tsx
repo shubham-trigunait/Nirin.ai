@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { Submit } from '@/components/Submit';
 import { isAdmin, passwordReady } from '@/lib/auth';
@@ -16,7 +17,8 @@ const KEYS = [
   ['YOUTUBE_API_KEY', 'YouTube', 'YouTube sources are skipped'],
   ['INSTAGRAM_TOKEN', 'Instagram creators', 'add reels by link below'],
   ['X_BEARER_TOKEN', 'X (paid per post read)', 'add posts by link below'],
-  ['GOOGLE_CLIENT_ID', 'Sign in with YouTube', 'people add channels by name'],
+  ['GOOGLE_CLIENT_ID', 'Connect YouTube', 'the button on the Connectors screen is off'],
+  ['GOOGLE_CLIENT_SECRET', 'Connect YouTube (secret)', 'the button on the Connectors screen is off'],
 ] as const;
 
 export default async function Manage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
@@ -44,6 +46,8 @@ export default async function Manage({ searchParams }: { searchParams: Promise<{
       `select i.id, i.title, i.url, i.creator, i.platform, i.format, i.score, t.name as topic from items i join topics t on t.id=i.topic_id where status='published' order by i.created_at desc, i.id desc limit 40`),
     q<{ summary: string; started_at: Date; finished_at: Date | null }>('select * from runs order by id desc limit 1'),
   ]);
+  const h = await headers();
+  const redirect = `${process.env.SITE_URL?.replace(/\/$/, '') || `https://${h.get('host')}`}/api/connect/youtube/callback`;
   const pick = (name = 'topic', blank = 'Choose automatically') => (
     <select name={name} aria-label="Topic"><option value="">{blank}</option>{topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
   );
@@ -57,6 +61,11 @@ export default async function Manage({ searchParams }: { searchParams: Promise<{
         <p>Runs by itself once a day. {run ? `Last run ${new Date(run.started_at).toUTCString()}: ${run.summary}` : 'It has not run yet.'}</p>
         <form action={act.runNow}><Submit busy="Collecting, this can take a few minutes">Collect now</Submit></form>
         <ul className="keys">{KEYS.map(([k, what, without]) => <li key={k} data-ok={!!process.env[k]}><strong>{what}</strong> {process.env[k] ? 'is connected' : <>is not connected, so {without}. Add <code>{k}</code></>}</li>)}</ul>
+      </section>
+
+      <section>
+        <h2>YouTube sign-in</h2>
+        <p>In Google Cloud, the web client needs this authorised redirect address: <code>{redirect}</code></p>
       </section>
 
       <section>

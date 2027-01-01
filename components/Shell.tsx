@@ -22,6 +22,7 @@ export function Shell({ at, tagline, name, right, dark, children }: { at: string
         <nav>
           <div className="menuhead"><Avatar size={52} /><button className="tap" onClick={() => setOpen(false)} aria-label="Close menu"><Icon name="close" /></button></div>
           {TABS.map(([href, label, icon]) => <Link key={href} href={href} aria-current={at === href ? 'page' : undefined} onClick={() => setOpen(false)}><Icon name={icon} />{label}</Link>)}
+          <Link href="/connectors" aria-current={at === '/connectors' ? 'page' : undefined} onClick={() => setOpen(false)}><Icon name="connect" />Connectors</Link>
           <span className="gap" />
           <Link href="/settings" aria-current={at === '/settings' ? 'page' : undefined} onClick={() => setOpen(false)}><Icon name="settings" />Settings</Link>
           <Link className="quiet" href="/about">About and privacy</Link>
