@@ -44,11 +44,12 @@ export function readVerdicts(reply: string, batch: Candidate[], topics: Topic[])
   return out;
 }
 
+/** The cheapest model at its cheapest setting. Any thinking it still does counts towards maxTokens, so leave room: only what is used is paid for. */
 export async function claude(system: string, content: string, maxTokens = 4000): Promise<string> {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: AbortSignal.timeout(60_000), cache: 'no-store',
     headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: process.env.CLAUDE_MODEL || 'claude-haiku-5-5', max_tokens: maxTokens, system, messages: [{ role: 'user', content }] }),
+    body: JSON.stringify({ model: process.env.CLAUDE_MODEL || 'claude-haiku-5-5', max_tokens: maxTokens, output_config: { effort: 'low' }, system, messages: [{ role: 'user', content }] }),
   });
   const body: any = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.error?.message ?? `Claude API returned ${res.status}`);

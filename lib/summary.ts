@@ -71,7 +71,7 @@ export async function summarise(bodies: Map<number, string>): Promise<number> {
       } catch { /* fall back to whatever the feed gave us */ }
       let bullets: string[] = [];
       if (text.length > 350) {
-        try { bullets = readBullets(await claude(SYSTEM, JSON.stringify({ title: i.title, text: text.slice(0, 16_000) }), 1500)); }
+        try { bullets = readBullets(await claude(SYSTEM, JSON.stringify({ title: i.title, text: text.slice(0, 16_000) }), 4000)); }
         catch { continue; } // try again next time
       }
       await q('update items set bullets=$2, summary_by=$3 where id=$1', [i.id, bullets.length > 1 ? JSON.stringify(bullets) : null, bullets.length > 1 ? 'ai' : 'none']);

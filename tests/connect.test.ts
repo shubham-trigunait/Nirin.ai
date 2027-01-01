@@ -52,6 +52,8 @@ test('a whole YouTube connection, mocked', async () => {
   await c.sync(A); assert.equal(seen.filter((s) => s.u.includes('/search?')).length, searched, 'searches run once a day');
   await q(`update follows set via='hidden' where handle=$1`, [ch('a')]); await c.sync(A); assert.equal((await q(`select via from follows where handle=$1`, [ch('a')]))[0].via, 'hidden', 'a removed channel stays removed');
   assert.equal(await c.link(V, 'youtube', 'code', 'https://x.test/cb'), A, 'the same account again renews it');
+  await q(`update connections set account='' where id=$1`, [A]); assert.equal(await c.link(V, 'youtube', 'code', 'https://x.test/cb'), A, 'also when it was connected before the upgrade');
+  await q(`update connections set account='' where id=$1`, [A]); await c.sync(A); assert.equal((await c.connections(V))[0].account, 'one', 'an update fills it in');
   who = 'two'; const B = await c.link(V, 'youtube', 'code', 'https://x.test/cb'); assert.notEqual(B, A); await c.sync(B);
   assert.deepEqual((await c.connections(V)).map((x) => x.name), ['Shubham', 'Work']); assert.equal(seen.filter((s) => s.u.includes('/search?')).length, searched, 'a second account does not search again');
   for (const n of ['3', '4', '5']) { who = n; names[n] = n; await c.link(V, 'youtube', 'code', 'https://x.test/cb'); } who = '6'; await assert.rejects(c.link(V, 'youtube', 'code', 'https://x.test/cb'), /most/);

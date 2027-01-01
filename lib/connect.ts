@@ -54,6 +54,8 @@ export async function link(visitor: string, kind: Kind, code: string, redirect: 
   const me = kind === 'email' ? { id: await inbox(t.access_token), name: '' } : await account(t.access_token);
   const key = me.id || holder;
   if (!key) throw new Error('the account could not be read');
+  // Connections from before several accounts were possible do not know their account yet.
+  if (kind === 'youtube') await q(`update connections set account=$2 where visitor=$1 and platform='youtube' and account='' and name=$3`, [visitor, key, me.name]);
   const had = await connections(visitor);
   if (!had.some((c) => c.platform === kind && c.account === key) && had.filter((c) => c.platform === kind).length >= MOST) throw new Error('most');
   const [{ id }] = await q<{ id: string }>(`insert into connections (visitor, platform, account, holder, name, secret, state, note) values ($1,$2,$3,$4,$5,$6,'updating',$7)
@@ -83,6 +85,7 @@ export async function sync(id: string): Promise<void> {
 /** Everything still passes the same topic, quality and safety checks as the rest of the app. */
 async function syncYouTube(c: Connection, token: string) {
   const { visitor } = c, me = await account(token);
+  if (!c.account && me.id) await q(`update connections set account=$2 where id=$1 and not exists (select 1 from connections x where x.visitor=$3 and x.platform='youtube' and x.account=$2)`, [c.id, me.id, visitor]);
   const mine = new Map([...me.follows.slice(0, 30), ...me.likes.slice(0, 10)].filter((x) => /^UC[\w-]{22}$/.test(x.id)).map((x) => [x.id, x]));
   await q(`delete from follows where visitor=$1 and platform='youtube' and via='import' and source in ($2, '')`, [visitor, c.id]);
   for (const x of mine.values()) await q(`insert into follows (visitor, platform, handle, label, url, via, source) values ($1,'youtube',$2,$3,$4,'import',$5) on conflict do nothing`, [visitor, x.id, x.title.slice(0, 100), `https://www.youtube.com/channel/${x.id}`, c.id]);
