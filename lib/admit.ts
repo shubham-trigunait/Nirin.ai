@@ -13,7 +13,7 @@ export async function store(c: Candidate, v: Partial<Verdict> & { topicId: numbe
 
 export async function votes() {
   const top = async (dir: string, test: string) => (await q<{ title: string }>(
-    `select i.title from items i join reactions r on r.item_id = i.id group by i.id having sum(r.vote) ${test} order by sum(r.vote) ${dir}, max(r.updated_at) desc limit 10`)).map((r) => r.title);
+    `select i.title from items i join reactions r on r.item_id = i.id where i.status = 'published' group by i.id having sum(r.vote) ${test} order by sum(r.vote) ${dir}, max(r.updated_at) desc limit 10`)).map((r) => r.title);
   return { liked: await top('desc', '> 0'), disliked: await top('asc', '< 0') };
 }
 

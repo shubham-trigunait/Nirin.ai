@@ -30,7 +30,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
            + greatest(-40, least(45, coalesce((select sum(w.value::int) from jsonb_each_text($5::text::jsonb) w
                where position(' ' || w.key || ' ' in i.tags || ' f:' || i.format || ' ') > 0), 0)))
            + case when exists (select 1 from follows f where f.visitor = $1 and f.via <> 'hidden' and lower(rtrim(f.url, '/')) = lower(rtrim(coalesce(i.creator_url, ''), '/'))) then 25 else 0 end
-           + case when exists (select 1 from picks k where k.visitor = $1 and k.item_id = i.id) then 18 else 0 end
+           + case when i.owner = $1 or exists (select 1 from picks k where k.visitor = $1 and k.item_id = i.id) then 18 else 0 end
            + case when exists (select 1 from users u where u.id = $1 and u.city <> '' and (position(' ' || lower(u.city) || ' ' in words.said) > 0 or position(' ' || lower(u.country) || ' ' in words.said) > 0)) then 12 else 0 end
            - case when exists (select 1 from views v where v.visitor = $1 and v.item_id = i.id and v.at < $6::timestamptz) then 70 else 0 end
            - case when me.vote = -1 then 200 else 0 end
@@ -38,7 +38,8 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
        from items i left join topics t on t.id = i.topic_id
        cross join lateral (select ' ' || regexp_replace(lower(i.title || ' ' || i.excerpt), '[^[:alnum:]]+', ' ', 'g') || ' ' as said) words
        left join reactions me on me.item_id = i.id and me.visitor = $1
-       where (case when $4::boolean then me.saved and i.status in ('published', 'private') else i.status = 'published' and t.id is not null end)
+       where (case when $4::boolean then me.saved and i.status in ('published', 'private', 'mail') else i.status in ('published', 'mail') and t.id is not null end)
+         and (i.owner is null or i.owner = $1)
          and ($2::text is null or i.format = $2::text) and ($3::text is null or i.platform = $3::text)
          and ($4::boolean or $8::int is not null or $7::text = '[]' or i.topic_id in (select value::int from jsonb_array_elements_text($7::text::jsonb)))
          and ($8::int is null or i.id = $8::int)

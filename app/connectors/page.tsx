@@ -1,40 +1,41 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Connectors as List } from '@/components/Connectors';
+import { Connectors as List, type Linked } from '@/components/Connectors';
 import { Icon } from '@/components/Icons';
 import { Shell } from '@/components/Shell';
 import { ago } from '@/lib/ago';
 import { APP_NAME, TAGLINE } from '@/lib/brand';
-import { connection, youtubeReady } from '@/lib/connect';
+import { connections, isStuck, MOST, ready } from '@/lib/connect';
 import { q } from '@/lib/db';
 import { me } from '@/lib/me';
 
 export const metadata: Metadata = { title: 'Connectors' };
 export const dynamic = 'force-dynamic';
 const NOTES: Record<string, string> = {
-  failed: 'YouTube was not connected. Try again, and tick the box that allows viewing your YouTube account.',
-  cancelled: 'YouTube was not connected.', off: 'Connecting YouTube is not ready yet.',
+  'failed-youtube': 'YouTube was not connected. Try again, and tick the box that allows viewing your YouTube account.',
+  'failed-email': 'Your email was not connected. Try again, and tick the box that allows viewing your email.',
+  cancelled: 'Nothing was connected.', off: 'That connector is not ready yet.', most: `You can connect up to ${MOST} accounts of one kind. Disconnect one first.`,
 };
 
 export default async function Connectors({ searchParams }: { searchParams: Promise<{ note?: string }> }) {
   const note = NOTES[(await searchParams).note ?? ''];
   const { visitor } = await me(), env = process.env;
-  const [yt, follows] = await Promise.all([connection(visitor),
+  const [mine, follows] = await Promise.all([connections(visitor),
     q<{ platform: string; handle: string; label: string }>(`select platform, handle, label from follows where visitor=$1 and via <> 'hidden' order by label`, [visitor])]);
-  // An update that was cut off must not look busy for ever.
-  const stuck = yt?.state === 'updating' && Date.now() - +new Date(yt.note) > 10 * 60_000;
+  const linked: Linked[] = mine.map((c) => ({ id: c.id, platform: c.platform, name: c.name, found: c.found, state: isStuck(c) ? 'problem' : (c.state as 'working'), when: c.synced_at ? ago(new Date(c.synced_at).toISOString()) : '' }));
   const rows = [
-    { id: 'youtube', name: 'YouTube', icon: 'play', field: 'Add a @channel', on: !!env.YOUTUBE_API_KEY || (!!yt && yt.state !== 'lapsed'), about: 'Finds new videos and Shorts from channels you follow and like, and for your topics.' },
-    { id: 'instagram', name: 'Instagram', icon: 'camera', field: 'Add a @creator', on: !!env.INSTAGRAM_TOKEN, about: 'Add business or creator accounts. Instagram does not share who you follow.' },
-    { id: 'x', name: 'X', icon: 'at', field: 'Add an @account', on: !!env.X_BEARER_TOKEN, about: 'Add accounts whose posts you want in your feed.' },
-    { id: 'linkedin', name: 'LinkedIn', icon: 'work', field: 'Link to a post', on: true, about: 'Paste a link to a post and it is saved to your Library. LinkedIn does not share feeds.' },
+    { id: 'youtube', name: 'YouTube', icon: 'play', account: true, ready: ready.youtube(), thing: 'video', field: 'Add a @channel', on: !!env.YOUTUBE_API_KEY || mine.some((c) => c.platform === 'youtube' && c.state !== 'lapsed'), about: 'Finds new videos and Shorts from channels you follow and like, and for your topics.' },
+    { id: 'email', name: 'Email', icon: 'mail', account: true, ready: ready.email(), thing: 'newsletter', field: '', on: false, about: 'Turns newsletters in your Gmail, such as Substack, into short summaries in your feed. Only you see them.' },
+    { id: 'instagram', name: 'Instagram', icon: 'camera', account: false, ready: false, thing: 'post', field: 'Add a @creator', on: !!env.INSTAGRAM_TOKEN, about: 'Add business or creator accounts. Instagram does not share who you follow.' },
+    { id: 'x', name: 'X', icon: 'at', account: false, ready: false, thing: 'post', field: 'Add an @account', on: !!env.X_BEARER_TOKEN, about: 'Add accounts whose posts you want in your feed.' },
+    { id: 'linkedin', name: 'LinkedIn', icon: 'work', account: false, ready: false, thing: 'post', field: 'Link to a post', on: true, about: 'Paste a link to a post and it is saved to your Library. LinkedIn does not share feeds.' },
   ];
   return (
     <Shell at="/connectors" name={APP_NAME} tagline={TAGLINE}>
       <main className="page">
         <h1>Connectors</h1>
         {note && <p className="notice" role="status">{note}</p>}
-        <List rows={rows} follows={follows} yt={{ ready: youtubeReady(), state: !yt ? 'none' : stuck ? 'problem' : (yt.state as 'working'), name: yt?.name ?? '', found: yt?.found ?? 0, when: yt?.synced_at ? ago(new Date(yt.synced_at).toISOString()) : '' }} />
+        <List rows={rows} follows={follows} linked={linked} most={MOST} />
         <Link className="connrow sharerow" href="/connectors/share"><i><Icon name="share" /></i><span><strong>Share to Nirin</strong><small>Save from any app on your phone</small></span><Icon name="right" /></Link>
       </main>
     </Shell>

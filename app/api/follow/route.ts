@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const b = await req.json().catch(() => null);
   const { id } = await identify(req);
-  // Channels that came from YouTube are remembered as hidden, so the next update does not bring them back.
+  if (b?.platform === 'email') await q(`delete from items where owner=$1 and platform='email' and creator in (select label from follows where visitor=$1 and platform='email' and handle=$2)`, [id, String(b?.handle)]);
+  // Channels and newsletters that came from a connected account are remembered as hidden, so the next update does not bring them back.
   await q(`update follows set via='hidden' where visitor=$1 and platform=$2 and via='import' and ($3::text is null or handle=$3::text)`, [id, String(b?.platform), b?.all ? null : String(b?.handle)]);
   if (b?.all) await q(`delete from follows where visitor=$1 and platform=$2 and via='added'`, [id, String(b.platform)]);
   else await q(`delete from follows where visitor=$1 and platform=$2 and handle=$3 and via='added'`, [id, String(b?.platform), String(b?.handle)]);

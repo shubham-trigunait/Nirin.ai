@@ -23,3 +23,18 @@ test('upgrades a database from the first version without losing anything', { ski
   const { q } = await import('../lib/db');
   assert.deepEqual((await q('select color from topics order by id')).map((t) => t.color), ['#F5D9A6', '#123456'], 'old palette is swapped, custom colours are kept');
 });
+
+/** The version before accounts: one YouTube connection per person, keyed by platform. */
+test('an existing YouTube connection survives the change to several accounts', { skip: !!process.env.DATABASE_URL }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nirin-mid-'));
+  const out = execFileSync('npx', ['tsx', '-e', `
+    import { PGlite } from '@electric-sql/pglite'; import { execFileSync } from 'node:child_process';
+    (async () => {
+      const old = execFileSync('git', ['show', '46d1092:lib/db.ts'], { encoding: 'utf8' }), db = new PGlite(${JSON.stringify(dir)});
+      for (const n of ['SCHEMA', 'UPGRADE', 'UPGRADE_2']) await db.exec(new RegExp('const ' + n + ' = \\x60([^\\x60]*)\\x60;').exec(old)[1]);
+      await db.exec("insert into connections (visitor, platform, secret, name) values ('v','youtube','s','Mine'),('w','youtube','s','Other')"); await db.close();
+      const { connections } = await import('./lib/connect.ts'); const a = await connections('v'), b = await connections('w');
+      console.log(JSON.stringify([a.length, a[0].name, a[0].id.length, a[0].id !== b[0].id])); process.exit(0);
+    })();`], { encoding: 'utf8', env: { ...process.env, PGLITE_DIR: dir } });
+  assert.deepEqual(JSON.parse(out.trim().split('\n').at(-1)!), [1, 'Mine', 36, true]);
+});

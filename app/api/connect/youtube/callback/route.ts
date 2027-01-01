@@ -5,7 +5,7 @@ import { callbackUrl, COOKIE, cookieOptions, identify, SESSION } from '@/lib/vis
 
 export const maxDuration = 300;
 
-/** Google sends people back here both after connecting YouTube and after signing in. The state cookie says which it was. */
+/** Google sends people back here after connecting YouTube or Gmail and after signing in. The address says youtube because it is the one registered with Google. The state cookie says which it was. */
 export async function GET(req: NextRequest) {
   const { id, user, remember } = await identify(req);
   const back = (note: string) => { const r = remember(NextResponse.redirect(new URL(`/connectors${note}`, req.url))); r.cookies.delete({ name: 'yt_state', path: '/api/connect/youtube' }); return r; };
@@ -20,8 +20,11 @@ export async function GET(req: NextRequest) {
       return r;
     } catch (e) { console.error('google sign-in', (e as Error).message); return to(`/signin?note=${(e as Error).message === 'taken' ? 'taken' : 'failed'}`); }
   }
+  const kind = state?.startsWith('mail.') ? 'email' : 'youtube';
   if (!state || p.get('state') !== state || !code) return back('?note=cancelled');
-  try { await link(id, code, callbackUrl(req)); } catch (e) { console.error('youtube link', (e as Error).message); return back('?note=failed'); }
-  after(() => sync(id)); // the person goes straight back to the app while this runs
+  if (kind === 'email' && !user) return back('?note=cancelled'); // signed out on the way
+  let account: string;
+  try { account = await link(id, kind, code, callbackUrl(req)); } catch (e) { const m = (e as Error).message; console.error(kind, 'link', m); return back(`?note=${m === 'most' ? 'most' : `failed-${kind}`}`); }
+  after(() => sync(account)); // the person goes straight back to the app while this runs
   return back('');
 }

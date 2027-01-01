@@ -1,20 +1,31 @@
+import { createHash } from 'node:crypto';
+import { type NextRequest, NextResponse } from 'next/server';
 import { admit, votes } from './admit';
+import { classify } from './classify';
 import { q } from './db';
 import { searches } from './persona';
+import { inbox, letters } from './sources/gmail';
 import { account, latest, search } from './sources/youtube';
 import { summarise } from './summary';
 import type { Candidate, Topic } from './types';
 import { seal, unseal, vaultReady } from './vault';
-import { profile } from './visitor';
+import { callbackUrl, profile } from './visitor';
 
-export const SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
-export const youtubeReady = () => !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET && vaultReady();
+export const SCOPES = { youtube: 'https://www.googleapis.com/auth/youtube.readonly', email: 'https://www.googleapis.com/auth/gmail.readonly' } as const;
+export type Kind = keyof typeof SCOPES;
+const clientReady = () => !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET && vaultReady();
+/** Reading mail needs its own approval from Google, so it stays off until someone has set that up. */
+export const ready: Record<Kind, () => boolean> = { youtube: clientReady, email: () => clientReady() && process.env.GMAIL === 'on' };
+/** Accounts of one kind that one person can connect. */
+export const MOST = 5;
 /** YouTube allows 100 searches a day for the whole app. Each person's update uses up to five, and the app's own sources need a few. */
 const SEARCHERS = Number(process.env.MAX_DAILY_SEARCHERS || 17);
 const HOUR = 3600_000;
 
-export type Connection = { visitor: string; platform: string; name: string; secret: string; state: string; note: string; found: number; synced_at: Date | null; searched_at: Date | null };
-export const connection = async (visitor: string) => (await q<Connection>(`select * from connections where visitor=$1 and platform='youtube'`, [visitor]))[0];
+export type Connection = { id: string; visitor: string; platform: Kind; account: string; holder: string; name: string; secret: string; state: string; note: string; found: number; synced_at: Date | null; searched_at: Date | null };
+export const connections = (visitor: string) => q<Connection>('select * from connections where visitor=$1 order by created_at, id', [visitor]);
+const one = async (id: string) => (await q<Connection>('select * from connections where id=$1', [id]))[0];
+export const isStuck = (c: Connection) => c.state === 'updating' && Date.now() - +new Date(c.note) > 10 * 60_000;
 
 class Lapsed extends Error {}
 export async function google(params: Record<string, string>): Promise<any> {
@@ -25,68 +36,117 @@ export async function google(params: Record<string, string>): Promise<any> {
   if (!res.ok || !body?.access_token) throw new Error(`Google sign-in: ${body?.error ?? res.status}`);
   return body;
 }
+const renew = async (c: Connection): Promise<string> => (await google({ refresh_token: unseal(c.secret), grant_type: 'refresh_token' })).access_token;
 
-/** Finishes sign-in. Only the encrypted renewal token is stored. */
-export async function link(visitor: string, code: string, redirect: string): Promise<void> {
+/** Sends the person to Google to choose an account. Always offers the choice, so that a second one can be added. */
+export function begin(req: NextRequest, kind: Kind, state: string) {
+  const res = NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: callbackUrl(req), response_type: 'code', scope: `openid ${SCOPES[kind]}`, access_type: 'offline', prompt: 'select_account consent', state })}`);
+  res.cookies.set('yt_state', state, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' && !process.env.INSECURE_COOKIES, maxAge: 600, path: '/api/connect/youtube' });
+  return res;
+}
+
+/** Finishes sign-in and returns the connection's ID. Connecting the same account again renews it. Only the encrypted renewal token is stored. */
+export async function link(visitor: string, kind: Kind, code: string, redirect: string): Promise<string> {
   const t = await google({ code, redirect_uri: redirect, grant_type: 'authorization_code' });
-  if (!String(t.scope ?? '').split(' ').includes(SCOPE) || !t.refresh_token) throw new Error('YouTube access was not allowed');
-  await q(`insert into connections (visitor, platform, secret, state, note) values ($1,'youtube',$2,'updating',$3)
-    on conflict (visitor, platform) do update set secret=excluded.secret, state='updating', note=excluded.note, synced_at=null, searched_at=null, created_at=now()`, [visitor, seal(t.refresh_token), new Date().toISOString()]);
+  if (!String(t.scope ?? '').split(' ').includes(SCOPES[kind]) || !t.refresh_token) throw new Error('access was not allowed');
+  const holder = String(JSON.parse(Buffer.from(String(t.id_token ?? '').split('.')[1] ?? '', 'base64url').toString('utf8') || '{}').sub ?? '');
+  const me = kind === 'email' ? { id: await inbox(t.access_token), name: '' } : await account(t.access_token);
+  const key = me.id || holder;
+  if (!key) throw new Error('the account could not be read');
+  const had = await connections(visitor);
+  if (!had.some((c) => c.platform === kind && c.account === key) && had.filter((c) => c.platform === kind).length >= MOST) throw new Error('most');
+  const [{ id }] = await q<{ id: string }>(`insert into connections (visitor, platform, account, holder, name, secret, state, note) values ($1,$2,$3,$4,$5,$6,'updating',$7)
+    on conflict (visitor, platform, account) do update set secret=excluded.secret, holder=excluded.holder, name=excluded.name, state='updating', note=excluded.note returning id`,
+    [visitor, kind, key, holder, (me.name || key).slice(0, 100), seal(t.refresh_token), new Date().toISOString()]);
+  return id;
 }
 
 export async function accessToken(visitor: string): Promise<string | null> {
-  const c = await connection(visitor);
-  if (!c || c.state === 'lapsed') return null;
-  return (await google({ refresh_token: unseal(c.secret), grant_type: 'refresh_token' })).access_token;
+  const c = (await connections(visitor)).find((x) => x.platform === 'youtube' && x.state !== 'lapsed');
+  return c ? renew(c) : null;
 }
 
-/** Brings in what is new for one person. Everything still passes the same topic, quality and safety checks as the rest of the app. */
-export async function sync(visitor: string): Promise<void> {
-  const c = await connection(visitor);
+/** Brings in what is new from one account. */
+export async function sync(id: string): Promise<void> {
+  const c = await one(id);
   if (!c) return;
   try {
-    const token = (await google({ refresh_token: unseal(c.secret), grant_type: 'refresh_token' })).access_token as string;
-    const me = await account(token);
-    const mine = new Map([...me.follows.slice(0, 30), ...me.likes.slice(0, 10)].filter((x) => /^UC[\w-]{22}$/.test(x.id)).map((x) => [x.id, x]));
-    await q(`delete from follows where visitor=$1 and platform='youtube' and via='import'`, [visitor]);
-    for (const x of mine.values()) await q(`insert into follows (visitor, platform, handle, label, url, via) values ($1,'youtube',$2,$3,$4,'import') on conflict do nothing`, [visitor, x.id, x.title.slice(0, 100), `https://www.youtube.com/channel/${x.id}`]);
-    const channels = (await q<{ handle: string }>(`select handle from follows where visitor=$1 and platform='youtube' and via <> 'hidden'`, [visitor])).map((f) => f.handle);
-    const list: Candidate[] = await latest(channels, token);
-
-    const topics = await q<Topic>('select * from topics order by id'), p = await profile(visitor);
-    const [{ n }] = await q(`select count(*)::int as n from connections where searched_at > now() - interval '20 hours' and visitor <> $1`, [visitor]);
-    if (n < SEARCHERS && (!c.searched_at || Date.now() - +new Date(c.searched_at) > 20 * HOUR)) {
-      await q(`update connections set searched_at=now() where visitor=$1 and platform='youtube'`, [visitor]);
-      const chosen = topics.filter((t) => !p.topics.length || p.topics.includes(t.id));
-      for (const s of searches(p.answers, chosen, Math.floor(Date.now() / 86400_000))) {
-        try { list.push(...(await search(s.text, s.length, token)).slice(0, 12).map((v) => ({ ...v, sourceTopicId: s.topicId }))); } catch { break; } // the day's allowance is used up
-      }
-    }
-    const { bodies, urls } = await admit(list, topics, await votes(), 200);
-    const picked = await q(`insert into picks (visitor, item_id) select $1, id from items where status='published' and url in (select jsonb_array_elements_text($2::text::jsonb)) on conflict do nothing returning item_id`, [visitor, JSON.stringify(urls)]);
-    await q(`update connections set name=$2, state='working', note='', found=$3, synced_at=now() where visitor=$1 and platform='youtube'`, [visitor, me.name.slice(0, 100), picked.length]);
-    await summarise(bodies);
+    const token = await renew(c), { found, name } = c.platform === 'email' ? await syncMail(c, token) : await syncYouTube(c, token);
+    await q(`update connections set name=$2, state='working', note='', found=$3, synced_at=now() where id=$1`, [id, name.slice(0, 100), found]);
   } catch (e) {
-    const gone = e instanceof Lapsed;
-    console.error('youtube sync', (e as Error).message);
-    await q(`update connections set state=$2, note=$3, synced_at=now() where visitor=$1 and platform='youtube'`, [visitor, gone ? 'lapsed' : 'problem', (e as Error).message.slice(0, 200)]);
+    console.error(c.platform, 'sync', (e as Error).message);
+    await q('update connections set state=$2, note=$3, synced_at=case when $2::text = \'lapsed\' then now() else synced_at end where id=$1', [id, e instanceof Lapsed ? 'lapsed' : 'problem', (e as Error).message.slice(0, 200)]);
   }
+}
+
+/** Everything still passes the same topic, quality and safety checks as the rest of the app. */
+async function syncYouTube(c: Connection, token: string) {
+  const { visitor } = c, me = await account(token);
+  const mine = new Map([...me.follows.slice(0, 30), ...me.likes.slice(0, 10)].filter((x) => /^UC[\w-]{22}$/.test(x.id)).map((x) => [x.id, x]));
+  await q(`delete from follows where visitor=$1 and platform='youtube' and via='import' and source in ($2, '')`, [visitor, c.id]);
+  for (const x of mine.values()) await q(`insert into follows (visitor, platform, handle, label, url, via, source) values ($1,'youtube',$2,$3,$4,'import',$5) on conflict do nothing`, [visitor, x.id, x.title.slice(0, 100), `https://www.youtube.com/channel/${x.id}`, c.id]);
+  // This account's channels and the ones added by hand. Another connected account looks after its own.
+  const channels = (await q<{ handle: string }>(`select handle from follows where visitor=$1 and platform='youtube' and (via='added' or (via='import' and source=$2))`, [visitor, c.id])).map((f) => f.handle);
+  const list: Candidate[] = await latest(channels, token);
+
+  const topics = await q<Topic>('select * from topics order by id'), p = await profile(visitor);
+  const [{ n, mineToo }] = await q(`select count(distinct visitor) filter (where visitor <> $1)::int as n, count(*) filter (where visitor = $1)::int as "mineToo" from connections where searched_at > now() - interval '20 hours'`, [visitor]);
+  if (n < SEARCHERS && !mineToo) { // one round of searches a day per person, however many accounts
+    await q('update connections set searched_at=now() where id=$1', [c.id]);
+    const chosen = topics.filter((t) => !p.topics.length || p.topics.includes(t.id));
+    for (const s of searches(p.answers, chosen, Math.floor(Date.now() / 86400_000))) {
+      try { list.push(...(await search(s.text, s.length, token)).slice(0, 12).map((v) => ({ ...v, sourceTopicId: s.topicId }))); } catch { break; } // the day's allowance is used up
+    }
+  }
+  const { bodies, urls } = await admit(list, topics, await votes(), 200);
+  const picked = await q(`insert into picks (visitor, item_id, source) select $1, id, $3 from items where status='published' and url in (select jsonb_array_elements_text($2::text::jsonb)) on conflict do nothing returning item_id`, [visitor, JSON.stringify(urls), c.id]);
+  await summarise(bodies);
+  return { found: picked.length, name: me.name };
+}
+
+/** Newsletters become items with status 'mail' and an owner. Nobody else can be shown them, and the letter's text is dropped once summarised. */
+async function syncMail(c: Connection, token: string) {
+  const first = Date.now() - 14 * 24 * HOUR, since = new Date(c.synced_at ? Math.max(first, +new Date(c.synced_at) - 24 * HOUR) : first);
+  const known = await q<{ ref: string }>('select ref from items where source=$1', [c.id]);
+  const hidden = await q<{ handle: string }>(`select handle from follows where visitor=$1 and platform='email' and via='hidden'`, [c.visitor]);
+  const list = await letters(token, c.account, since, { messages: new Set(known.map((k) => k.ref)), senders: new Set(hidden.map((h) => h.handle)) });
+  const topics = await q<Topic>('select * from topics order by id'), { verdicts } = await classify(list, topics, { liked: [], disliked: [] });
+  const bodies = new Map<number, string>();
+  for (const [i, l] of list.entries()) {
+    const v = verdicts[i];
+    if (v.topicId == null || v.score < 40) continue; // a lower bar than for strangers' posts, because they subscribed
+    const own = createHash('sha256').update(`${c.id} ${l.message}`).digest('hex').slice(0, 16); // two people can get the same letter, and addresses are unique
+    const [row] = await q<{ id: number }>(`insert into items (platform,url,title,excerpt,creator,format,topic_id,score,reason,status,published_at,tags,judged_by,owner,source,ref)
+      values ('email',$1,$2,$3,$4,'article',$5,$6,$7,'mail',$8::timestamptz,$9,$10,$11,$12,$13) on conflict (url) do nothing returning id`,
+      [l.url.includes('#') ? `${l.url}?n=${own}` : `${l.url}#${own}`, l.title, l.excerpt, l.creator, v.topicId, v.score, v.reason, l.publishedAt, v.tags || ' none ', v.by, c.visitor, c.id, l.message]);
+    if (!row) continue;
+    bodies.set(row.id, l.body!);
+    await q(`insert into follows (visitor, platform, handle, label, url, via, source) values ($1,'email',$2,$3,$4,'import',$5) on conflict (visitor, platform, handle) do update set label=excluded.label, created_at=now()`, [c.visitor, l.sender, l.creator, `mailto:${l.sender}`, c.id]);
+  }
+  await summarise(bodies);
+  return { found: bodies.size, name: c.account };
 }
 
 /** Called by the daily job. Stops early enough to leave time for the rest. */
 export async function syncAll(): Promise<number> {
-  if (!youtubeReady()) return 0;
-  const due = await q<{ visitor: string }>(`select visitor from connections where platform='youtube' and state <> 'lapsed' and (synced_at is null or synced_at < now() - interval '18 hours') order by synced_at nulls first limit 40`);
+  const due = (await q<Connection>(`select * from connections where state <> 'lapsed' and (synced_at is null or synced_at < now() - interval '18 hours') order by synced_at nulls first limit 40`)).filter((c) => ready[c.platform]?.());
   const stop = Date.now() + 90_000;
   let done = 0;
-  for (const d of due) { if (Date.now() > stop) break; await sync(d.visitor); done++; }
+  for (const d of due) { if (Date.now() > stop) break; await sync(d.id); done++; }
   return done;
 }
 
-export async function unlink(visitor: string): Promise<void> {
-  const c = await connection(visitor);
-  if (c) await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ token: unseal(c.secret) }) }).catch(() => {});
-  await q(`delete from connections where visitor=$1 and platform='youtube'`, [visitor]);
-  await q(`delete from follows where visitor=$1 and platform='youtube' and via <> 'added'`, [visitor]);
-  await q('delete from picks where visitor=$1', [visitor]);
+/** Ends one connection and deletes what it brought in. */
+export async function unlink(visitor: string, id: string): Promise<void> {
+  const all = await connections(visitor), c = all.find((x) => x.id === id);
+  if (!c) return;
+  // Google withdraws every permission an account gave the app at once, so wait while the same Google account is still used here.
+  if (!c.holder || !all.some((x) => x.id !== id && x.holder === c.holder)) await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ token: unseal(c.secret) }) }).catch(() => {});
+  await q('delete from connections where id=$1', [id]);
+  await q('delete from items where owner=$1 and source=$2', [visitor, id]);
+  const last = !all.some((x) => x.id !== id && x.platform === c.platform);
+  await q(`delete from follows where visitor=$1 and platform=$2 and ((via='import' and source in ($3, '')) or (via='hidden' and $4::boolean))`, [visitor, c.platform, id, last]);
+  await q(`delete from picks where visitor=$1 and source in ($2, '')`, [visitor, id]);
 }
+export async function unlinkAll(visitor: string) { for (const c of await connections(visitor)) await unlink(visitor, c.id); }

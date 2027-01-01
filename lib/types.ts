@@ -4,7 +4,7 @@ export const FORMATS = {
 export type Format = keyof typeof FORMATS;
 
 export const PLATFORMS = {
-  youtube: 'YouTube', instagram: 'Instagram', x: 'X', linkedin: 'LinkedIn', web: 'Websites',
+  youtube: 'YouTube', instagram: 'Instagram', x: 'X', linkedin: 'LinkedIn', web: 'Websites', email: 'Newsletters',
 } as const;
 export type Platform = keyof typeof PLATFORMS;
 

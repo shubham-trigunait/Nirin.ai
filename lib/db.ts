@@ -97,6 +97,23 @@ alter table email_codes enable row level security;
 alter table share_keys enable row level security;
 `;
 
+/** Fourth upgrade: several accounts per connector, and newsletters that only their owner sees. 'source' is the connection something came from. */
+const UPGRADE_4 = `
+select pg_advisory_xact_lock(7344);
+alter table connections add column if not exists id text not null default gen_random_uuid()::text;
+alter table connections add column if not exists account text not null default '';
+alter table connections add column if not exists holder text not null default '';
+alter table connections drop constraint if exists connections_pkey;
+alter table connections add primary key (id);
+alter table follows add column if not exists source text not null default '';
+alter table picks add column if not exists source text not null default '';
+alter table items add column if not exists owner text;
+alter table items add column if not exists source text;
+alter table items add column if not exists ref text;
+create index if not exists items_owner on items (owner, source) where owner is not null;
+create unique index if not exists connections_account on connections (visitor, platform, account);
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -126,6 +143,8 @@ async function init(): Promise<Runner> {
   if (!linked) await db.exec(UPGRADE_2);
   const [{ accounts }] = await db.query(`select to_regclass('public.share_keys') is not null as accounts`);
   if (!accounts) await db.exec(UPGRADE_3);
+  const [{ several }] = await db.query(`select to_regclass('public.connections_account') is not null as several`);
+  if (!several) await db.exec(UPGRADE_4);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);

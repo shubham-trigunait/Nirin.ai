@@ -127,6 +127,7 @@ export async function collect(): Promise<string> {
     const mine = await syncAll();
     await refreshYouTube().catch(() => {});
     await q(`delete from items i where created_at < now() - interval '120 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
+    await q(`delete from items i where status='mail' and created_at < now() - interval '30 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from follows where via='import' and created_at < now() - interval '30 days'`); // YouTube's limit on keeping account data
     summary = `Added ${added} of ${looked} new items.` + (summaries ? ` Summarised ${summaries}.` : '') + (dropped ? ` Removed ${dropped} weaker items.` : '') + (mine ? ` Updated ${mine} connected ${mine === 1 ? 'account' : 'accounts'}.` : '') + (failed ? ` ${failed} sources failed.` : '') +
       (skipped ? ` ${skipped} sources are waiting for a key.` : '') + (problem ? ` AI tagging had a problem, so keywords were used: ${problem.slice(0, 160)}` : '');

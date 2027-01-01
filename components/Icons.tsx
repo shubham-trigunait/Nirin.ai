@@ -5,6 +5,7 @@ const P: Record<string, React.ReactNode> = {
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.600 5.600l2.100 2.100m8.600 8.600l2.100 2.100m0-12.800l-2.100 2.100m-8.600 8.600l-2.100 2.100" /></>,
   connect: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4" />,
   right: <path d="M9 5l7 7-7 7" />, play: <path d="M8 5.500v13l10.500-6.500z" />, camera: <><path d="M4 8h4l1.500-3h5L16 8h4v11H4z" /><circle cx="12" cy="13" r="3.200" /></>,
+  mail: <path d="M3.500 6h17v12h-17zM4 6.500l8 6.500 8-6.500" />,
   at: <><circle cx="12" cy="12" r="3.800" /><path d="M15.800 8.200V13a2.600 2.600 0 005.200 0v-1a9 9 0 10-3.500 7.100" /></>, work: <path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16" />,
   up: <path d="M7 11v9H3v-9zm0 0l4-8c1.700 0 2.700 1.200 2.400 2.900L12.800 9H19c1.300 0 2.200 1.200 1.900 2.400l-1.700 7A2 2 0 0117.300 20H7" />,
   share: <path d="M12 15V3m0 0L7.500 7.500M12 3l4.500 4.500M5 12v8h14v-8" />, open: <path d="M9 5H5v14h14v-4M13 4h7v7M20 4l-9 9" />,

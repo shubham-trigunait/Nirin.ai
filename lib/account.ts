@@ -40,11 +40,13 @@ export async function googleSignIn(code: string, redirect: string, nonce: string
 async function merge(from: string, to: string) {
   if (!from || from === to) return;
   await q(`update profiles set visitor=$2 where visitor=$1 and not exists (select 1 from profiles where visitor=$2)`, [from, to]);
-  await q(`update connections c set visitor=$2 where visitor=$1 and not exists (select 1 from connections x where x.visitor=$2 and x.platform=c.platform)`, [from, to]);
+  await q(`update connections c set visitor=$2 where visitor=$1 and not exists (select 1 from connections x where x.visitor=$2 and x.platform=c.platform and x.account=c.account)`, [from, to]);
+  await q('delete from items where owner=$1 and source in (select id from connections where visitor=$1)', [from]); // the account already has these inboxes
+  await q('update items set owner=$2 where owner=$1', [from, to]);
   await q(`insert into reactions (item_id, visitor, vote, saved, updated_at) select item_id, $2, vote, saved, updated_at from reactions where visitor=$1 on conflict do nothing`, [from, to]);
-  await q(`insert into follows (visitor, platform, handle, label, url, via, last_run, created_at) select $2, platform, handle, label, url, via, last_run, created_at from follows where visitor=$1 on conflict do nothing`, [from, to]);
+  await q(`insert into follows (visitor, platform, handle, label, url, via, last_run, created_at, source) select $2, platform, handle, label, url, via, last_run, created_at, source from follows where visitor=$1 on conflict do nothing`, [from, to]);
   await q(`insert into views (visitor, item_id, at) select $2, item_id, at from views where visitor=$1 on conflict do nothing`, [from, to]);
-  await q(`insert into picks (visitor, item_id, created_at) select $2, item_id, created_at from picks where visitor=$1 on conflict do nothing`, [from, to]);
+  await q(`insert into picks (visitor, item_id, created_at, source) select $2, item_id, created_at, source from picks where visitor=$1 on conflict do nothing`, [from, to]);
   for (const t of ['profiles', 'connections', 'reactions', 'follows', 'views', 'picks', 'share_keys']) await q(`delete from ${t} where visitor=$1`, [from]);
 }
 

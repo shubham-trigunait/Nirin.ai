@@ -77,7 +77,7 @@ export async function latest(channels: string[], token: string, each = 5): Promi
 
 export type Channel = { id: string; title: string };
 /** Who the person is, whom they follow, and whose videos they like most. The liked videos themselves are not kept. */
-export async function account(token: string): Promise<{ name: string; follows: Channel[]; likes: Channel[] }> {
+export async function account(token: string): Promise<{ id: string; name: string; follows: Channel[]; likes: Channel[] }> {
   const [mine, subs, liked] = await Promise.all([
     call('channels', { part: 'snippet', mine: 'true' }, token),
     call('subscriptions', { part: 'snippet', mine: 'true', order: 'relevance', maxResults: '50' }, token).catch(() => ({ items: [] })),
@@ -86,7 +86,7 @@ export async function account(token: string): Promise<{ name: string; follows: C
   const count = new Map<string, Channel & { n: number }>();
   for (const v of liked.items ?? []) { const id = v.snippet.channelId, was = count.get(id); count.set(id, { id, title: decode(v.snippet.channelTitle), n: (was?.n ?? 0) + 1 }); }
   return {
-    name: decode(mine.items?.[0]?.snippet?.title ?? 'your account'),
+    id: String(mine.items?.[0]?.id ?? ''), name: decode(mine.items?.[0]?.snippet?.title ?? 'your account'),
     follows: (subs.items ?? []).map((s: any) => ({ id: s.snippet.resourceId.channelId, title: decode(s.snippet.title) })),
     likes: [...count.values()].sort((a, b) => b.n - a.n),
   };

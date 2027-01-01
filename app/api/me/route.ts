@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { unlink } from '@/lib/connect';
+import { unlinkAll } from '@/lib/connect';
 import { q } from '@/lib/db';
 import { change, COOKIE, identify, profile, save, SESSION } from '@/lib/visitor';
 
@@ -17,8 +17,9 @@ export async function POST(req: NextRequest) {
 /** Forget everything: answers, topics, goals, follows, saves, votes and history. */
 export async function DELETE(req: NextRequest) {
   const { id } = await identify(req);
-  await unlink(id);
-  for (const t of ['profiles', 'follows', 'reactions', 'views', 'share_keys']) await q(`delete from ${t} where visitor=$1`, [id]);
+  await unlinkAll(id);
+  await q('delete from items where owner=$1', [id]);
+  for (const t of ['profiles', 'follows', 'reactions', 'views', 'picks', 'share_keys']) await q(`delete from ${t} where visitor=$1`, [id]);
   await q('delete from users where id=$1', [id]); // sessions and sign-in methods go with it
   const res = NextResponse.json({ ok: true });
   res.cookies.delete(COOKIE); res.cookies.delete(SESSION);

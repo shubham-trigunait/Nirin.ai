@@ -17,6 +17,7 @@ function embedUrl(i: FeedItem, auto: boolean): string | null {
     default: return null;
   }
 }
+const inGmail = (i: FeedItem) => i.url.startsWith('https://mail.google.com/');
 const site = (i: FeedItem) => (i.platform === 'web' ? new URL(i.url).hostname.replace(/^www\./, '') : PLATFORMS[i.platform]);
 
 type Props = { item: FeedItem; n: number; active: boolean; near: boolean; muted: boolean; setMuted: (m: boolean) => void; go: (by: number) => void; last: boolean };
@@ -55,12 +56,12 @@ export const Slide = memo(function Slide({ item, n, active, near, muted, setMute
         <p className="owner">{item.creator_url ? <a href={item.creator_url} target="_blank" rel="noopener">{item.creator}</a> : <strong>{item.creator}</strong>}
           <span role="status" suppressHydrationWarning>{note || (last ? 'You are all caught up' : `${site(item)}, ${ago(item.published_at)}`)}</span></p>
         <div className="acts">
-          <a className="open" href={item.url} target="_blank" rel="noopener"><Icon name="open" />{item.format === 'article' ? 'Full article' : item.format === 'podcast' ? 'Full episode' : site(item)}</a>
+          <a className="open" href={item.url} target="_blank" rel="noopener"><Icon name="open" />{inGmail(item) ? 'Open in Gmail' : item.format === 'article' ? 'Full article' : item.format === 'podcast' ? 'Full episode' : site(item)}</a>
           {short && <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn sound on' : 'Turn sound off'}><Icon name={muted ? 'muted' : 'sound'} /></button>}
           <button onClick={() => cast(1)} aria-pressed={vote === 1} aria-label="More like this"><Icon name="up" fill={vote === 1} /></button>
           <button onClick={() => cast(-1)} aria-pressed={vote === -1} aria-label="Less like this"><Icon name="up" flip fill={vote === -1} /></button>
           <button onClick={keep} aria-pressed={saved} aria-label="Save"><Icon name="library" fill={saved} /></button>
-          <button onClick={share} aria-label="Share"><Icon name="share" /></button>
+          {!inGmail(item) && <button onClick={share} aria-label="Share"><Icon name="share" /></button>}
         </div>
       </footer>
     </article>
