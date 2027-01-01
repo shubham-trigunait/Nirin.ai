@@ -11,7 +11,7 @@ const P: Record<string, React.ReactNode> = {
 export function Icon({ name, fill, flip }: { name: keyof typeof P | string; fill?: boolean; flip?: boolean }) {
   return <svg className="ic" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: fill ? 'currentColor' : 'none', transform: flip ? 'rotate(180deg)' : undefined }}>{P[name]}</svg>;
 }
-/** Nirin, the character. The artwork lives in public/nirin.svg, so the picture is changed in one place. */
+/** Nirin, the character. A 3D render in public/nirin.webp. The model is design/nirin.frag. */
 export function Avatar({ size = 36 }: { size?: number }) {
-  return <img className="avatar" src="/nirin.svg" width={size} height={size} alt="" />;
+  return <img className="avatar" src="/nirin.webp" width={size} height={size} alt="" />;
 }
