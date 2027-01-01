@@ -9,7 +9,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Stored with a space on each side so that a tag can be matched whole in SQL. */
 const pack = (tags: string[]) => (tags.length ? ` ${[...new Set(tags)].slice(0, 6).join(' ')} ` : '');
-const tagByWords = (text: string) => pack(Object.entries(TAG_WORDS).filter(([, w]) => new RegExp(`(?<![\\w])(${w})(?![\\w])`, 'i').test(text)).map(([t]) => t));
+export const tagByWords = (text: string) => pack(Object.entries(TAG_WORDS).filter(([, w]) => new RegExp(`(?<![\\w])(${w})(?![\\w])`, 'i').test(text)).map(([t]) => t));
 
 /** Used when there is no AI key, or when the AI call fails. */
 export function byKeywords(c: Candidate, topics: Topic[]): Verdict {

@@ -27,7 +27,7 @@ export async function store(c: Candidate, v: Partial<Verdict> & { topicId: numbe
   const rows = await q<{ id: number }>(
     `insert into items (platform,url,title,excerpt,creator,creator_url,thumb,embed_id,format,topic_id,score,reason,status,published_at,tags,judged_by)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15,$16) on conflict (url) do nothing returning id`,
-    [c.platform, canonical(c.url), c.title, c.excerpt, c.creator, c.creatorUrl, c.thumb, c.embedId, c.format, v.topicId, v.score, v.reason, status, c.publishedAt, v.tags ?? '', v.by ?? 'keywords']);
+    [c.platform, canonical(c.url), c.title, c.excerpt, c.creator, c.creatorUrl, c.thumb, c.embedId, c.format, v.topicId, v.score, v.reason, status, c.publishedAt, v.tags || ' none ', v.by ?? 'keywords']);
   return rows[0]?.id ?? null;
 }
 
@@ -72,7 +72,7 @@ async function rejudge(topics: Topic[], taste: { liked: string[]; disliked: stri
     if (v.by !== 'ai') continue;
     const keep = v.topicId != null && v.score >= PUBLISH_AT;
     if (!keep) dropped++;
-    await q('update items set topic_id=coalesce($2::int, topic_id), score=$3, reason=$4, tags=$5, judged_by=$6, status=$7 where id=$1', [i.id, v.topicId, v.score, v.reason, v.tags, 'ai', keep ? 'published' : 'rejected']);
+    await q('update items set topic_id=coalesce($2::int, topic_id), score=$3, reason=$4, tags=$5, judged_by=$6, status=$7 where id=$1', [i.id, v.topicId, v.score, v.reason, v.tags || ' none ', 'ai', keep ? 'published' : 'rejected']);
   }
   return dropped;
 }

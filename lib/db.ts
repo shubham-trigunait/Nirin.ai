@@ -1,3 +1,4 @@
+import { tagByWords } from './classify';
 import { DEFAULT_TOPICS, COLORS } from './defaults';
 
 type Row = Record<string, any>;
@@ -82,6 +83,10 @@ async function init(): Promise<Runner> {
   if (!ready) await db.exec(SCHEMA);
   const [{ current }] = await db.query(`select to_regclass('public.profiles') is not null as current`);
   if (!current) await db.exec(UPGRADE);
+  // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
+  for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
+    await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);
+  }
   const [{ n }] = await db.query('select count(*)::int as n from topics');
   if (n === 0) {
     for (const [i, t] of DEFAULT_TOPICS.entries()) {
