@@ -49,3 +49,19 @@ export async function getPage(start: string): Promise<{ text: string; url: strin
   }
   throw new Error('Too many redirects');
 }
+
+const SHORTENERS = /^(lnkd\.in|t\.co|bit\.ly|(www\.)?instagram\.com)$/;
+/** Apps often share shortened links. Follows their redirects without reading any page. Instagram is included only for its /share/ links. */
+export async function resolveShort(link: string): Promise<string> {
+  let url = link;
+  for (let hop = 0; hop < 4; hop++) {
+    const u = new URL(url);
+    if (!SHORTENERS.test(u.hostname) || (u.hostname.endsWith('instagram.com') && !u.pathname.startsWith('/share/'))) return url;
+    const res = await fetch(url, { method: 'HEAD', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(8_000) }).catch(() => null);
+    const next = res?.headers.get('location');
+    if (!next) break;
+    url = new URL(next, url).toString();
+  }
+  if (SHORTENERS.test(new URL(url).hostname) && !/^\/(reel|p|tv)\//.test(new URL(url).pathname)) throw new Error('That short link could not be opened. Open the post and share it from there');
+  return url;
+}

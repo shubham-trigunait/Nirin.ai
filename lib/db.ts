@@ -72,6 +72,27 @@ alter table connections enable row level security;
 alter table picks enable row level security;
 `;
 
+/** Third upgrade: accounts, and a private address for saving links from other apps. users.id is the same ID the rest of a person's data uses. */
+const UPGRADE_3 = `
+select pg_advisory_xact_lock(7343);
+create table if not exists users (id text primary key, name text not null default '', created_at timestamptz not null default now());
+create table if not exists identities (
+  provider text not null, subject text not null, label text not null, user_id text not null references users(id) on delete cascade,
+  created_at timestamptz not null default now(), primary key (provider, subject));
+create index if not exists identities_user on identities (user_id);
+create table if not exists sessions (
+  token text primary key, user_id text not null references users(id) on delete cascade,
+  created_at timestamptz not null default now(), expires_at timestamptz not null);
+create table if not exists attempts (what text not null, at timestamptz not null default now());
+create index if not exists attempts_what on attempts (what, at);
+create table if not exists share_keys (visitor text primary key, key text not null unique, used_at timestamptz);
+alter table users enable row level security;
+alter table identities enable row level security;
+alter table sessions enable row level security;
+alter table attempts enable row level security;
+alter table share_keys enable row level security;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -99,6 +120,8 @@ async function init(): Promise<Runner> {
   if (!current) await db.exec(UPGRADE);
   const [{ linked }] = await db.query(`select to_regclass('public.connections') is not null as linked`);
   if (!linked) await db.exec(UPGRADE_2);
+  const [{ accounts }] = await db.query(`select to_regclass('public.share_keys') is not null as accounts`);
+  if (!accounts) await db.exec(UPGRADE_3);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);

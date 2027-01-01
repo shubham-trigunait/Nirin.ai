@@ -1,11 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { cleanFilters, getFeed } from '@/lib/feed';
-import { COOKIE, profile, valid } from '@/lib/visitor';
+import { profile, who } from '@/lib/visitor';
 
 /** The app sends the IDs it already holds, so nothing repeats even when answers or votes change the order. */
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}));
-  const visitor = valid(req.cookies.get(COOKIE)?.value);
+  const visitor = (await who(req.cookies)).id;
   const exclude = (Array.isArray(b.have) ? b.have : []).filter((n: unknown) => Number.isInteger(n)).slice(-1000);
   const since = new Date(b.since);
   const items = await getFeed({ visitor, profile: await profile(visitor), filters: cleanFilters(b.filters ?? {}), exclude, since: isNaN(+since) ? undefined : since.toISOString() });

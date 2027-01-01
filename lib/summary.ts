@@ -56,7 +56,7 @@ Reply with only a JSON array of strings.`;
 export async function summarise(bodies: Map<number, string>): Promise<number> {
   if (!process.env.ANTHROPIC_API_KEY) return 0;
   const queue = await q<{ id: number; title: string; url: string; format: string; platform: string }>(
-    `select id, title, url, format, platform from items where status='published' and summary_by is null and format in ('article','video','podcast') and platform in ('web','youtube')
+    `select id, title, url, format, platform from items where status in ('published', 'private') and summary_by is null and format in ('article','video','podcast') and platform in ('web','youtube')
      order by published_at desc limit ${PER_RUN}`);
   const stopAt = Date.now() + 150_000;
   let done = 0;

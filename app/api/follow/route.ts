@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { accessToken } from '@/lib/connect';
 import { q } from '@/lib/db';
-import { identify as readLink } from '@/lib/sources/link';
+import { keep } from '@/lib/keep';
 import { findChannel } from '@/lib/sources/youtube';
 import { identify } from '@/lib/visitor';
 
@@ -11,19 +11,12 @@ const clean = (s: string) => s.trim().replace(/^https?:\/\/(www\.|m\.)?(youtube\
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => null);
   const platform = String(b?.platform ?? ''), raw = String(b?.value ?? '').slice(0, 300);
-  const { id, remember } = identify(req);
+  const { id, remember } = await identify(req);
   const fail = (error: string) => NextResponse.json({ error }, { status: 400 });
   try {
     if (platform === 'linkedin') {
-      const link = readLink(raw.trim());
-      if (link.platform !== 'linkedin') return fail('That is not a LinkedIn link');
-      // The author's name is usually in the address: /posts/first-last_some-words-activity-123
-      const who = /\/posts\/([^_/]+)_/.exec(decodeURIComponent(new URL(raw.trim()).pathname))?.[1]?.replace(/-[\da-f]{6,}$/, '').replace(/-/g, ' ').replace(/\b[a-z]/g, (m) => m.toUpperCase()) ?? 'a LinkedIn member';
-      const [row] = await q<{ id: number }>(
-        `insert into items (platform,url,title,creator,embed_id,format,status,published_at) values ('linkedin',$1,$2,$3,$4,$5,'private',now())
-         on conflict (url) do update set url=excluded.url returning id`, [link.url, 'LinkedIn post', who, link.embedId, link.format]);
-      await q(`insert into reactions (item_id, visitor, saved) values ($1,$2,true) on conflict (item_id, visitor) do update set saved=true, updated_at=now()`, [row.id, id]);
-      return remember(NextResponse.json({ message: 'Saved to your Library' }));
+      const saved = await keep(id, raw);
+      return remember(NextResponse.json({ message: saved.message }));
     }
     const name = clean(raw);
     let f: { handle: string; label: string; url: string };
@@ -45,7 +38,7 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const b = await req.json().catch(() => null);
-  const { id } = identify(req);
+  const { id } = await identify(req);
   // Channels that came from YouTube are remembered as hidden, so the next update does not bring them back.
   await q(`update follows set via='hidden' where visitor=$1 and platform=$2 and via='import' and ($3::text is null or handle=$3::text)`, [id, String(b?.platform), b?.all ? null : String(b?.handle)]);
   if (b?.all) await q(`delete from follows where visitor=$1 and platform=$2 and via='added'`, [id, String(b.platform)]);

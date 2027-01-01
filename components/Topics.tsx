@@ -11,7 +11,7 @@ export function Topics({ all, chosen, first }: { all: T[]; chosen: number[]; fir
   const [state, setState] = useState<{ busy?: boolean; note?: string }>({});
   const save = async (topics: number[]) => {
     setState({ busy: true });
-    try { await send('/api/me', { topics }); setState({ note: first ? '' : 'Saved. Your feed shows only these topics.' }); router.refresh(); }
+    try { await send('/api/me', { topics }); setState({ note: first ? '' : 'Saved. Your feed shows only these topics.' }); if (first) router.replace('/'); router.refresh(); }
     catch (e) { setState({ note: (e as Error).message }); }
   };
   const flip = (id: number) => { const next = on.includes(id) ? on.filter((x) => x !== id) : [...on, id]; if (first) setOn(next); else if (next.length) { setOn(next); save(next); } else setState({ note: 'Keep at least one topic.' }); };

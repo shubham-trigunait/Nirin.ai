@@ -17,8 +17,9 @@ const KEYS = [
   ['YOUTUBE_API_KEY', 'YouTube', 'YouTube sources are skipped'],
   ['INSTAGRAM_TOKEN', 'Instagram creators', 'add reels by link below'],
   ['X_BEARER_TOKEN', 'X (paid per post read)', 'add posts by link below'],
-  ['GOOGLE_CLIENT_ID', 'Connect YouTube', 'the button on the Connectors screen is off'],
-  ['GOOGLE_CLIENT_SECRET', 'Connect YouTube (secret)', 'the button on the Connectors screen is off'],
+  ['GOOGLE_CLIENT_ID', 'Google sign-in and YouTube', 'people cannot sign in with Google'],
+  ['TWILIO_VERIFY_SID', 'Sign-in by mobile number (paid per code)', 'only Google sign-in is offered'],
+  ['GOOGLE_CLIENT_SECRET', 'Google secret', 'Google sign-in and YouTube are off'],
 ] as const;
 
 export default async function Manage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {

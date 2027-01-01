@@ -7,7 +7,7 @@ export async function POST(req: NextRequest) {
   if (!b || !Number.isInteger(b.id) || b.id < 1 || b.id > 2147483647 || ![-1, 0, 1].includes(b.vote) || typeof b.saved !== 'boolean') {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
-  const { id, remember } = identify(req);
+  const { id, remember } = await identify(req);
   const rows = await q(
     `insert into reactions (item_id, visitor, vote, saved) select id, $2, $3::int, $4::boolean from items i where id=$1::int
        and (status='published' or (status='private' and exists (select 1 from reactions r where r.item_id=i.id and r.visitor=$2)))

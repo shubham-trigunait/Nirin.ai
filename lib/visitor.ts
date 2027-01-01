@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
 import { q } from './db';
 import { GOALS, option, type Answers } from './persona';
@@ -17,14 +17,28 @@ export async function save(visitor: string, p: Profile) {
     on conflict (visitor) do update set topics=excluded.topics, answers=excluded.answers, goals=excluded.goals, updated_at=now()`,
     [visitor, JSON.stringify(p.topics), JSON.stringify(p.answers), JSON.stringify(p.goals)]);
 }
-/** Returns the visitor's ID, and a function that sets the cookie if they are new. The ID is random and holds nothing about them. */
-export function identify(req: NextRequest): { id: string; remember: <T extends NextResponse>(res: T) => T } {
-  const had = valid(req.cookies.get(COOKIE)?.value);
-  const id = had || randomUUID();
-  return { id, remember: (res) => {
-    if (!had) res.cookies.set(COOKIE, id, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' && !process.env.INSECURE_COOKIES, maxAge: 365 * 86400, path: '/' });
-    return res;
-  } };
+export const SESSION = 'nirin_session';
+export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
+export const cookieOptions = (days: number) => ({ httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production' && !process.env.INSECURE_COOKIES, maxAge: days * 86400, path: '/' });
+export type User = { id: string; name: string };
+type Jar = { get(name: string): { value: string } | undefined };
+
+/** Who is asking: a signed-in person, or this browser's anonymous ID. An ID that belongs to an account only works through a session. */
+export async function who(jar: Jar): Promise<{ id: string; user: User | null }> {
+  const token = jar.get(SESSION)?.value;
+  if (token && /^[\w-]{43}$/.test(token)) {
+    const [u] = await q<User>('select u.id, u.name from sessions s join users u on u.id = s.user_id where s.token=$1 and s.expires_at > now()', [hash(token)]);
+    if (u) return { id: u.id, user: u };
+  }
+  const anon = valid(jar.get(COOKIE)?.value);
+  if (anon && (await q('select 1 from users where id=$1', [anon])).length) return { id: '', user: null };
+  return { id: anon, user: null };
+}
+
+/** As above, but gives newcomers an ID, and a function that sets its cookie. The ID is random and holds nothing about them. */
+export async function identify(req: NextRequest): Promise<{ id: string; user: User | null; remember: <T extends NextResponse>(res: T) => T }> {
+  const { id: had, user } = await who(req.cookies), id = had || randomUUID();
+  return { id, user, remember: (res) => { if (!had) res.cookies.set(COOKIE, id, cookieOptions(365)); return res; } };
 }
 
 /** Applies one change sent by the app. Only known options are accepted, so nothing typed by hand can be stored. */

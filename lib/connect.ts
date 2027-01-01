@@ -17,7 +17,7 @@ export type Connection = { visitor: string; platform: string; name: string; secr
 export const connection = async (visitor: string) => (await q<Connection>(`select * from connections where visitor=$1 and platform='youtube'`, [visitor]))[0];
 
 class Lapsed extends Error {}
-async function google(params: Record<string, string>): Promise<any> {
+export async function google(params: Record<string, string>): Promise<any> {
   const res = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15_000),
     body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, ...params }) });
   const body: any = await res.json().catch(() => null);

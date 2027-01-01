@@ -1,9 +1,9 @@
 import { cookies } from 'next/headers';
 import { tuned } from './persona';
-import { COOKIE, profile, valid } from './visitor';
+import { profile, who } from './visitor';
 
 export async function me() {
-  const visitor = valid((await cookies()).get(COOKIE)?.value);
+  const { id: visitor, user } = await who(await cookies());
   const p = await profile(visitor);
-  return { visitor, profile: p, status: tuned(p.answers, Object.keys(p.goals)) };
+  return { visitor, user, profile: p, status: tuned(p.answers, Object.keys(p.goals)) };
 }

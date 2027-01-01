@@ -18,7 +18,7 @@ export function Knows({ answers }: { answers: Answers }) {
       {!known.length && <p>Nothing yet. I will ask one short question after every ten items in your feed.</p>}
       <p className="note" role="status">{note}</p>
       {sure ? <div className="btns"><button className="solid bad" onClick={forget}>Yes, delete everything</button><button className="link" onClick={() => setSure(false)}>Keep it</button></div>
-        : <button className="link" onClick={() => setSure(true)}>Delete everything about me</button>}
+        : <button className="link" onClick={() => setSure(true)}>Delete my account and data</button>}
     </>
   );
 }
