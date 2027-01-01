@@ -9,9 +9,38 @@ export function decode(s: string): string {
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
   });
 }
+// Pages and letters come from strangers, so nothing here may take longer than one pass over the text, however it is written.
+const lower = (s: string) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase()); // keeps every position the same
+/** Finds elements by their opening tag and nearest closing tag. The expression's first group must be the tag's name. */
+function* elements(html: string, open: RegExp): Generator<{ from: number; inner: number; close: number; to: number }> {
+  const low = lower(html), gone = new Set<string>();
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const name = lower(m[1]);
+    if (gone.has(name)) continue;
+    const close = low.indexOf(`</${name}`, m.index + 1);
+    if (close < 0) { gone.add(name); continue; }
+    const inner = low.indexOf('>', m.index) + 1, end = low.indexOf('>', close), to = end < 0 ? html.length : end + 1;
+    yield { from: m.index, inner: Math.min(inner || close, close), close, to };
+    open.lastIndex = to;
+  }
+}
+const named = (names: string) => new RegExp(`<(${names})(?=[\\s/>])`, 'gi');
+/** Removes elements with everything in them, given their names or an expression. */
+export function drop(html: string, what: string | RegExp): string {
+  let out = '', at = 0;
+  for (const e of elements(html, typeof what === 'string' ? named(what) : what)) { out += `${html.slice(at, e.from)} `; at = e.to; }
+  return out + html.slice(at);
+}
+export const inside = (html: string, names: string): string[] => [...elements(html, named(names))].map((e) => html.slice(e.inner, e.close));
+export function first(html: string, name: string): string | null { for (const e of elements(html, named(name))) return html.slice(e.inner, e.close); return null; }
+export function dropComments(html: string): string {
+  let out = '', at = 0;
+  for (let i = html.indexOf('<!--'); i >= 0; i = html.indexOf('<!--', at)) { out += `${html.slice(at, i)} `; const end = html.indexOf('-->', i + 4); at = end < 0 ? html.length : end + 3; }
+  return out + html.slice(at);
+}
 /** Feeds often escape HTML twice, so decode, drop tags, then decode what was inside. */
 export function plain(html: unknown): string {
-  return decode(decode(String(html ?? '')).replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' '))
+  return decode(drop(decode(String(html ?? '')), 'script|style').replace(/<[^<>]*>/g, ' '))
     .replace(/\s+/g, ' ').trim();
 }
 export function clip(s: string, max: number): string {

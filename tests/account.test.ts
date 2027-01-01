@@ -10,6 +10,7 @@ Object.assign(process.env, { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 's',
 const uuid = (d: string) => `${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`;
 const req = (path: string, cookies: Record<string, string> = {}, body?: unknown, ip = '9.9.9.9') => new NextRequest(`https://n.test${path}`, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; '), 'x-real-ip': ip } });
 let claims: any = {}, scope = '', mail: any[] = [], person: any = {}, sms = 0, approve = '123456';
+const http = (async () => (await import('../lib/net')).net)();
 globalThis.fetch = (async (input: any, init: any) => {
   const u = String(input), ok = (b: any, status = 200) => new Response(JSON.stringify(b), { status });
   if (u.endsWith('/token')) return ok({ access_token: 'a', scope, id_token: `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s` });
@@ -17,17 +18,16 @@ globalThis.fetch = (async (input: any, init: any) => {
   if (u.startsWith('https://people.googleapis.com/')) return ok(person);
   if (u.endsWith('/Verifications')) { sms++; return ok({ status: 'pending' }); }
   if (u.endsWith('/VerificationCheck')) return init.body.get('Code') === approve ? ok({ status: 'approved' }) : ok({ status: 'pending' });
-  if (u === 'https://lnkd.in/abc') return new Response(null, { status: 301, headers: { location: 'https://www.linkedin.com/posts/asha-rao-1a2b3c4_hello-activity-7123456789012345678-AbCd?x=1' } });
   if (u.startsWith('https://www.youtube.com/oembed')) return ok({ title: 'A talk', author_name: 'Speaker', author_url: 'https://www.youtube.com/@s' });
   throw new Error(`unexpected ${u}`);
 }) as any;
 
 async function google(sub: string, cookies: Record<string, string>, change: any = {}) {
   const start = await (await import('../app/api/auth/google/route')).GET(req('/api/auth/google', cookies));
-  const to = new URL(start.headers.get('location')!), state = to.searchParams.get('state')!;
+  const to = new URL(start.headers.get('location')!), state = to.searchParams.get('state')!, trip = start.cookies.get('yt_state')!.value;
   scope = to.searchParams.get('scope')!; if (!process.env.GOOGLE_PROFILE) assert.equal(scope, 'openid email profile');
   claims = { aud: 'cid', iss: 'https://accounts.google.com', exp: Date.now() / 1000 + 60, nonce: to.searchParams.get('nonce'), sub, email: `${sub}@x.test`, given_name: sub, ...change };
-  const res = await (await import('../app/api/connect/youtube/callback/route')).GET(req(`/api/connect/youtube/callback?code=c&state=${state}`, { ...cookies, yt_state: change.badState ?? state }));
+  const res = await (await import('../app/api/connect/youtube/callback/route')).GET(req(`/api/connect/youtube/callback?code=c&state=${state}`, { ...cookies, yt_state: change.badState ?? trip }));
   return { to: new URL(res.headers.get('location')!).pathname + new URL(res.headers.get('location')!).search, session: res.cookies.get('nirin_session')?.value ?? '' };
 }
 
@@ -59,7 +59,7 @@ test('sign up keeps what the browser had, and each person sees only their own', 
 });
 
 test('forged Google replies are refused', async () => {
-  for (const bad of [{ aud: 'other' }, { iss: 'https://evil.test' }, { exp: 1 }, { nonce: 'x' }, { sub: '' }, { badState: 'login.other' }]) { const r = await google('eve', {}, bad); assert.equal(r.session, '', JSON.stringify(bad)); assert.match(r.to, /^\/signin\?note=/); }
+  for (const bad of [{ aud: 'other' }, { iss: 'https://evil.test' }, { exp: 1 }, { nonce: 'x' }, { sub: '' }, { badState: 'login.other.v.x' }]) { const r = await google('eve', {}, bad); assert.equal(r.session, '', JSON.stringify(bad)); assert.match(r.to, /^\/signin\?note=/); }
 });
 
 test('mobile sign-in, its limits, and number formats', async () => {
@@ -76,6 +76,7 @@ test('mobile sign-in, its limits, and number formats', async () => {
 });
 
 test('saving links shared from a phone', async () => {
+  const real = (await http).ask; (await http).ask = async (u, m) => (u.href === 'https://lnkd.in/abc' ? { status: 301, text: '', location: 'https://www.linkedin.com/posts/asha-rao-1a2b3c4_hello-activity-7123456789012345678-AbCd?x=1' } : real(u, m));
   const { q } = await import('../lib/db'); const { findLink, keep, shareKey } = await import('../lib/keep'); const route = await import('../app/api/share/[key]/route');
   const V = uuid('c'), W = uuid('d');
   assert.equal(findLink('Look at this https://x.com/a/status/12?s=20.'), 'https://x.com/a/status/12?s=20'); assert.equal(findLink('no link'), null);

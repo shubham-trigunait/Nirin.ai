@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { allow, signIn } from '@/lib/account';
+import { signIn } from '@/lib/account';
+import { allow, from } from '@/lib/limit';
 import { checkEmailCode, emailAddress, emailCode, emailReady, MAX_EMAILS } from '@/lib/mailer';
 import { COOKIE, cookieOptions, identify, SESSION } from '@/lib/visitor';
 
@@ -9,7 +10,7 @@ export async function POST(req: NextRequest) {
   if (!emailReady()) return fail('Signing in by email is not ready yet');
   const b = await req.json().catch(() => null), to = emailAddress(String(b?.to ?? '').slice(0, 300));
   if (!to) return fail('Enter a valid email address');
-  const ip = req.headers.get('x-real-ip') ?? 'unknown';
+  const ip = from(req.headers);
   try {
     if (b.code === undefined) {
       if (!(await allow(`mail ${to}`, 3, 15)) || !(await allow(`mail-ip ${ip}`, 10, 60))) return fail('Too many codes sent. Try again in a while', 429);

@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { type NextRequest, NextResponse } from 'next/server';
+import { createHash, randomUUID } from 'node:crypto';
+import type { NextRequest } from 'next/server';
 import { admit, votes } from './admit';
 import { classify } from './classify';
 import { q } from './db';
@@ -8,8 +8,9 @@ import { inbox, letters } from './sources/gmail';
 import { account, latest, search } from './sources/youtube';
 import { summarise } from './summary';
 import type { Candidate, Topic } from './types';
-import { seal, unseal, vaultReady } from './vault';
-import { callbackUrl, profile } from './visitor';
+import { begin as start } from './oauth';
+import { isOld, seal, unseal, vaultReady } from './vault';
+import { profile } from './visitor';
 
 export const SCOPES = { youtube: 'https://www.googleapis.com/auth/youtube.readonly', email: 'https://www.googleapis.com/auth/gmail.readonly' } as const;
 export type Kind = keyof typeof SCOPES;
@@ -36,19 +37,19 @@ export async function google(params: Record<string, string>): Promise<any> {
   if (!res.ok || !body?.access_token) throw new Error(`Google sign-in: ${body?.error ?? res.status}`);
   return body;
 }
-const renew = async (c: Connection): Promise<string> => (await google({ refresh_token: unseal(c.secret), grant_type: 'refresh_token' })).access_token;
-
-/** Sends the person to Google to choose an account. Always offers the choice, so that a second one can be added. */
-export function begin(req: NextRequest, kind: Kind, state: string) {
-  const res = NextResponse.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: callbackUrl(req), response_type: 'code', scope: `openid ${SCOPES[kind]}`, access_type: 'offline', prompt: 'select_account consent', state })}`);
-  res.cookies.set('yt_state', state, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' && !process.env.INSECURE_COOKIES, maxAge: 600, path: '/api/connect/youtube' });
-  return res;
+async function renew(c: Connection): Promise<string> {
+  const secret = unseal(c.secret, c.id), t = await google({ refresh_token: secret, grant_type: 'refresh_token' });
+  // Google sometimes replaces the renewal token. Ones sealed the older way are sealed again.
+  if (t.refresh_token || isOld(c.secret)) await q('update connections set secret=$2 where id=$1 and secret=$3', [c.id, seal(t.refresh_token ?? secret, c.id), c.secret]);
+  return t.access_token;
 }
 
+/** Sends the person to Google to choose an account. Always offers the choice, so that a second one can be added. */
+export const begin = (req: NextRequest, kind: Kind, visitor: string) => start(req, kind, visitor, { scope: `openid ${SCOPES[kind]}`, access_type: 'offline', prompt: 'select_account consent' });
+
 /** Finishes sign-in and returns the connection's ID. Connecting the same account again renews it. Only the encrypted renewal token is stored. */
-export async function link(visitor: string, kind: Kind, code: string, redirect: string): Promise<string> {
-  const t = await google({ code, redirect_uri: redirect, grant_type: 'authorization_code' });
+export async function link(visitor: string, kind: Kind, code: string, redirect: string, verifier: string): Promise<string> {
+  const t = await google({ code, redirect_uri: redirect, code_verifier: verifier, grant_type: 'authorization_code' });
   if (!String(t.scope ?? '').split(' ').includes(SCOPES[kind]) || !t.refresh_token) throw new Error('access was not allowed');
   const holder = String(JSON.parse(Buffer.from(String(t.id_token ?? '').split('.')[1] ?? '', 'base64url').toString('utf8') || '{}').sub ?? '');
   const me = kind === 'email' ? { id: await inbox(t.access_token), name: '' } : await account(t.access_token);
@@ -58,9 +59,11 @@ export async function link(visitor: string, kind: Kind, code: string, redirect: 
   if (kind === 'youtube') await q(`update connections set account=$2 where visitor=$1 and platform='youtube' and account='' and name=$3`, [visitor, key, me.name]);
   const had = await connections(visitor);
   if (!had.some((c) => c.platform === kind && c.account === key) && had.filter((c) => c.platform === kind).length >= MOST) throw new Error('most');
-  const [{ id }] = await q<{ id: string }>(`insert into connections (visitor, platform, account, holder, name, secret, state, note) values ($1,$2,$3,$4,$5,$6,'updating',$7)
+  const mine = had.find((c) => c.platform === kind && c.account === key)?.id ?? randomUUID();
+  const [{ id }] = await q<{ id: string }>(`insert into connections (id, visitor, platform, account, holder, name, secret, state, note) values ($8,$1,$2,$3,$4,$5,$6,'updating',$7)
     on conflict (visitor, platform, account) do update set secret=excluded.secret, holder=excluded.holder, name=excluded.name, state='updating', note=excluded.note returning id`,
-    [visitor, kind, key, holder, (me.name || key).slice(0, 100), seal(t.refresh_token), new Date().toISOString()]);
+    [visitor, kind, key, holder, (me.name || key).slice(0, 100), seal(t.refresh_token, mine), new Date().toISOString(), mine]);
+  if (id !== mine) await q('update connections set secret=$2 where id=$1', [id, seal(t.refresh_token, id)]); // the same account was connected twice at once
   return id;
 }
 
@@ -145,7 +148,7 @@ export async function unlink(visitor: string, id: string): Promise<void> {
   const all = await connections(visitor), c = all.find((x) => x.id === id);
   if (!c) return;
   // Google withdraws every permission an account gave the app at once, so wait while the same Google account is still used here.
-  if (!c.holder || !all.some((x) => x.id !== id && x.holder === c.holder)) await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ token: unseal(c.secret) }) }).catch(() => {});
+  if (!c.holder || !all.some((x) => x.id !== id && x.holder === c.holder)) await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ token: unseal(c.secret, c.id) }) }).catch(() => {});
   await q('delete from connections where id=$1', [id]);
   await q('delete from items where owner=$1 and source=$2', [visitor, id]);
   const last = !all.some((x) => x.id !== id && x.platform === c.platform);

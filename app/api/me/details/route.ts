@@ -2,9 +2,11 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { check } from '@/lib/details';
 import { who } from '@/lib/visitor';
+import { busy } from '@/lib/limit';
 
 /** Saves name, gender and date of birth. Nothing is stored for someone who is too young. */
 export async function POST(req: NextRequest) {
+  const no = await busy(req, 'me', 300); if (no) return no;
   const { user } = await who(req.cookies);
   if (!user) return NextResponse.json({ error: 'Sign in first' }, { status: 401 });
   const r = check(await req.json().catch(() => null));

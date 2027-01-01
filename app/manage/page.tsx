@@ -22,14 +22,15 @@ const KEYS = [
   ['GOOGLE_CLIENT_SECRET', 'Google secret', 'Google sign-in and YouTube are off'],
 ] as const;
 
-export default async function Manage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
-  const { done, error } = await searchParams;
+export default async function Manage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; no?: string }> }) {
+  const { done, error, no } = await searchParams;
   const notice = (done || error) && <p className={error ? 'notice bad' : 'notice'} role="status">{String(error || done).slice(0, 500)}</p>;
   if (!(await isAdmin())) {
     return (
       <main className="page narrow">
         <h1>Manage {APP_NAME}</h1>
-        {notice}
+        {/* Nothing from the address is shown here, so a link cannot put words on this page. */}
+        {no && <p className="notice bad" role="status">{no === 'wait' ? 'Too many tries. Wait 15 minutes.' : 'That password is not right.'}</p>}
         {passwordReady() ? (
           <form action={act.login} className="stack">
             <label>Password<input type="password" name="password" autoComplete="current-password" required /></label>

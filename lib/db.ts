@@ -114,11 +114,26 @@ create index if not exists items_owner on items (owner, source) where owner is n
 create unique index if not exists connections_account on connections (visitor, platform, account);
 `;
 
+/** Fifth upgrade: Supabase's public roles keep no rights at all on these tables, now or on later ones. */
+const UPGRADE_5 = `
+do $$ declare r text; begin
+  foreach r in array array['anon', 'authenticated'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke all on all tables in schema public from %I', r);
+      execute format('revoke all on all sequences in schema public from %I', r);
+      execute format('alter default privileges in schema public revoke all on tables from %I', r);
+      execute format('alter default privileges in schema public revoke all on sequences from %I', r);
+    end if;
+  end loop;
+end $$;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
+    // Always encrypted, unless the database is on this computer.
     // prepare:false keeps this compatible with Supabase and Neon connection poolers.
-    const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 4, idle_timeout: 20, onnotice: () => {} });
+    const sql = postgres(process.env.DATABASE_URL, { ssl: /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(process.env.DATABASE_URL) ? false : 'require', prepare: false, max: 4, idle_timeout: 20, onnotice: () => {} });
     return {
       query: async (text, params = []) => [...(await sql.unsafe(text, params as any[]))],
       exec: async (text) => { await sql.unsafe(text); },
@@ -145,6 +160,8 @@ async function init(): Promise<Runner> {
   if (!accounts) await db.exec(UPGRADE_3);
   const [{ several }] = await db.query(`select to_regclass('public.connections_account') is not null as several`);
   if (!several) await db.exec(UPGRADE_4);
+  const [{ open }] = await db.query(`select exists (select 1 from pg_roles where rolname in ('anon', 'authenticated') and has_table_privilege(oid, 'public.users', 'TRUNCATE')) as open`);
+  if (open) await db.exec(UPGRADE_5);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);

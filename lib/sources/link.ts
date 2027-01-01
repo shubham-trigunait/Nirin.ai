@@ -1,5 +1,5 @@
 import { getJson, getPage } from '../http';
-import { clip, decode, plain, safeUrl } from '../text';
+import { clip, decode, first, plain, safeUrl } from '../text';
 import type { Candidate } from '../types';
 import { videosById } from './youtube';
 
@@ -52,9 +52,10 @@ export async function fromLink(raw: string, title: string, creator: string): Pro
     Object.assign(c, { title: title || clip(text || `Post by ${o.author_name}`, 120), excerpt: clip(text, 280), creator: creator || o.author_name, creatorUrl: safeUrl(o.author_url) });
   } else if (id.platform === 'web') {
     const page = await getPage(raw);
+    const metas = (page.text.slice(0, 400_000).match(/<meta\b[^<>]{0,4000}>/gi) ?? []).slice(0, 300);
     const meta = (...names: string[]) => {
       for (const n of names) {
-        const tag = (page.text.match(/<meta\b[^>]*>/gi) ?? []).find((t) => new RegExp(`(?:property|name)=["']${n}["']`, 'i').test(t));
+        const tag = metas.find((t) => new RegExp(`(?:property|name)=["']${n}["']`, 'i').test(t));
         const v = tag && /content=(?:"([^"]*)"|'([^']*)')/i.exec(tag);
         if (v) return decode(v[1] ?? v[2]).trim();
       }
@@ -63,7 +64,7 @@ export async function fromLink(raw: string, title: string, creator: string): Pro
     const u = new URL(page.url);
     const when = new Date(meta('article:published_time'));
     Object.assign(c, {
-      title: title || clip(meta('og:title') || plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page.text)?.[1]), 200),
+      title: title || clip(meta('og:title') || plain((first(page.text, 'title') ?? '').slice(0, 1000)), 200),
       excerpt: clip(meta('og:description', 'description'), 280),
       creator: creator || [meta('author'), meta('og:site_name') || u.hostname.replace(/^www\./, '')].filter(Boolean).join(', '),
       creatorUrl: u.origin, thumb: safeUrl(meta('og:image')), publishedAt: isNaN(+when) ? now : when.toISOString(),

@@ -15,8 +15,8 @@ const num = (f: FormData, k: string) => { const n = Number(f.get(k)); return Num
 const say = (msg: string, bad = false): never => { revalidatePath('/'); redirect(`/manage?${new URLSearchParams({ [bad ? 'error' : 'done']: msg })}`); };
 
 export async function login(f: FormData) {
-  if (!(await signIn(String(f.get('password') ?? '')))) say('That password is not right.', true);
-  redirect('/manage');
+  const how = await signIn(String(f.get('password') ?? '').slice(0, 500));
+  redirect(how === 'ok' ? '/manage' : `/manage?no=${how}`);
 }
 export async function logout() { await signOut(); redirect('/'); }
 

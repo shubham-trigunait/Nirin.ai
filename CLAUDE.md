@@ -16,6 +16,8 @@ Next.js App Router, TypeScript, Postgres (PGlite locally when `DATABASE_URL` is 
 - `app/manage`: admin. Every server action must call `requireAdmin()` first.
 - `lib/db.ts` creates tables, then runs `UPGRADE` if the newest table is missing. For another change, add a new step in the same way and extend `tests/upgrade.test.ts`.
 
+- Security, covered by `tests/security.test.ts`: `proxy.ts` sets the content policy and refuses changes from other sites. `lib/net.ts` is the only way to fetch an address someone supplied. `lib/limit.ts` holds limits (`busy`, `allow`) and `told()`, which every error shown to people must go through. `lib/oauth.ts` starts and checks trips to Google. Read strangers' HTML only with the one-pass helpers in `lib/text.ts`, never with `[\s\S]*?` expressions.
+
 Design: phone first. One item fills the screen and must fit without scrolling inside it, down to 320 by 560. Nothing may be drawn on top of a YouTube player (their rules).
 
 Rules: official APIs and embeds for social sites, no scraping of them. Article pages may be read only to summarise them, only if robots.txt allows, and only the summary is stored. Summaries use our own words. Always show the owner and the original link. Keep stored extracts to 280 characters. Fetch user-supplied addresses only through `getPage`, which blocks private networks.

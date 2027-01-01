@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { getJson, getPage } from '../http';
-import { clip, decode, plain, safeUrl } from '../text';
+import { clip, decode, dropComments, plain, safeUrl } from '../text';
 import type { Candidate } from '../types';
 
 const xml = new XMLParser({
@@ -44,8 +44,8 @@ export function parseFeed(text: string, base: string): Candidate[] {
 /** Accepts a feed address or an ordinary page, which usually advertises its feed in the HTML. */
 export async function feed(value: string): Promise<Candidate[]> {
   const first = await getPage(/^https?:/.test(value) ? value : `https://${value}`);
-  if (!/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype html|<html)/i.test(first.text)) return parseFeed(first.text, first.url);
-  const tag = (first.text.match(/<link\b[^>]*>/gi) ?? []).find((t) => /application\/(rss|atom)\+xml/i.test(t));
+  if (!/^(<\?xml[^<>]*>\s*)?(<!doctype html|<html)/i.test(dropComments(first.text.slice(0, 20_000)).trim())) return parseFeed(first.text, first.url);
+  const tag = (first.text.match(/<link\b[^<>]{0,4000}>/gi) ?? []).find((t) => /application\/(rss|atom)\+xml/i.test(t));
   const href = tag && /href=["']?([^"'\s>]+)/i.exec(tag)?.[1];
   if (!href) throw new Error('That page has no RSS feed. Try its blog address, or add single links instead');
   const second = await getPage(new URL(decode(href), first.url).toString());

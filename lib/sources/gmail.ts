@@ -1,5 +1,5 @@
 import { getJson } from '../http';
-import { clip, decode, plain, safeUrl } from '../text';
+import { clip, decode, drop, dropComments, plain, safeUrl } from '../text';
 import type { Candidate } from '../types';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -35,7 +35,7 @@ function part(p: any, type: string): string {
 }
 /** The sentences of a letter, without menus, buttons and small print. */
 export function letterText(html: string, text = ''): string {
-  const body = html ? html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|head|title)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<([a-z]+)\b[^>]*display:\s*none[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<\/(p|div|td|tr|li|h[1-6]|blockquote)>|<br\s*\/?>/gi, '\n') : text;
+  const body = html ? drop(drop(dropComments(html.slice(0, 1_000_000)), 'script|style|head|title'), /<([a-z][a-z\d]*)\b[^<>]{0,1000}?display:\s{0,3}none/gi).replace(/<\/(p|div|td|tr|li|h[1-6]|blockquote)>|<br\s*\/?>/gi, '\n') : text;
   return body.split('\n').map((l) => plain(l).replace(/[\u200b-\u200f\u034f\u00ad\ufeff]/g, '').trim()).filter((l) => l.length > 40 && !SMALL_PRINT.test(l)).join('\n').slice(0, 16_000);
 }
 
@@ -51,7 +51,7 @@ export async function letters(token: string, address: string, since: Date, skip:
   await Promise.all(Array.from({ length: 5 }, async () => {
     for (let id = queue.shift(); id && out.length < most; id = queue.shift()) {
       const head = await call(`messages/${id}`, [['format', 'metadata'], ...['From', 'Subject', 'List-Unsubscribe', 'List-Id', 'List-Post', 'Auto-Submitted'].map((h): [string, string] => ['metadataHeaders', h])], token);
-      const h = Object.fromEntries((head.payload?.headers ?? []).map((x: any) => [x.name.toLowerCase(), String(x.value)])), from = sender(h.from ?? '');
+      const h = Object.fromEntries((head.payload?.headers ?? []).map((x: any) => [x.name.toLowerCase(), String(x.value).slice(0, 2000)])), from = sender(h.from ?? '');
       if (!isLetter(h) || skip.senders.has(from.address)) continue;
       const full = await call(`messages/${id}`, [['format', 'full']], token), html = part(full.payload, 'text/html'), body = letterText(html, part(full.payload, 'text/plain'));
       if (body.length < 800) continue; // a notice, not something to read

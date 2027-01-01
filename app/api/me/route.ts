@@ -2,8 +2,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { unlinkAll } from '@/lib/connect';
 import { q } from '@/lib/db';
 import { change, COOKIE, identify, profile, save, SESSION } from '@/lib/visitor';
+import { busy } from '@/lib/limit';
 
 export async function POST(req: NextRequest) {
+  const no = await busy(req, 'me', 300); if (no) return no;
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   const { id, remember } = await identify(req);
@@ -16,6 +18,7 @@ export async function POST(req: NextRequest) {
 
 /** Forget everything: answers, topics, goals, follows, saves, votes and history. */
 export async function DELETE(req: NextRequest) {
+  const no = await busy(req, 'me', 300); if (no) return no;
   const { id } = await identify(req);
   await unlinkAll(id);
   await q('delete from items where owner=$1', [id]);

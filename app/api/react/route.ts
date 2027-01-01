@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { identify } from '@/lib/visitor';
+import { busy } from '@/lib/limit';
 
 export async function POST(req: NextRequest) {
+  const no = await busy(req, 'react', 900); if (no) return no;
   const b = await req.json().catch(() => null);
   if (!b || !Number.isInteger(b.id) || b.id < 1 || b.id > 2147483647 || ![-1, 0, 1].includes(b.vote) || typeof b.saved !== 'boolean') {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });

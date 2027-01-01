@@ -1,22 +1,32 @@
 import { claude } from './classify';
 import { q } from './db';
 import { getPage } from './http';
-import { clip, plain } from './text';
+import { clip, drop, dropComments, first, inside, plain } from './text';
 
 const PER_RUN = Number(process.env.SUMMARIES_PER_RUN || 80);
 
 /** The readable part of a page: paragraphs, list items and subheadings inside the article. */
 export function articleText(html: string): string {
-  const clean = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|nav|header|footer|aside|form|noscript|svg|figure)\b[\s\S]*?<\/\1>/gi, ' ');
-  const main = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(clean)?.[1] ?? /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(clean)?.[1] ?? clean;
-  return (main.match(/<(p|li|h2|h3)\b[^>]*>[\s\S]*?<\/\1>/gi) ?? []).map(plain).filter((t) => t.length > 30).join('\n').slice(0, 20_000);
+  const clean = drop(dropComments(html), 'script|style|nav|header|footer|aside|form|noscript|svg|figure');
+  const main = first(clean, 'article') ?? first(clean, 'main') ?? clean;
+  return inside(main, 'p|li|h2|h3').map(plain).filter((t) => t.length > 30).join('\n').slice(0, 20_000);
+}
+
+/** Matches a robots.txt path, where * is anything and a final $ is the end. Written without an expression, because the rules come from strangers. */
+function covers(rule: string, path: string): boolean {
+  const ends = rule.endsWith('$'), parts = (ends ? rule.slice(0, -1) : rule).split('*'), last = parts.length > 1 ? parts.pop()! : null;
+  if (last === null) return ends ? path === parts[0] : path.startsWith(parts[0]);
+  if (!path.startsWith(parts[0])) return false;
+  let at = parts[0].length;
+  for (const p of parts.slice(1)) { const i = path.indexOf(p, at); if (i < 0) return false; at = i + p.length; }
+  return ends ? path.length - last.length >= at && path.endsWith(last) : path.indexOf(last, at) >= 0;
 }
 
 /** Longest matching rule wins, as robots.txt defines it. */
 export function robotsAllow(txt: string, path: string, agent = 'nirinbot'): boolean {
   const groups: { agents: string[]; rules: [boolean, string][] }[] = [];
   let open = false;
-  for (const line of txt.split(/\r?\n/)) {
+  for (const line of txt.slice(0, 500_000).split(/\r?\n/)) {
     const m = /^\s*(user-agent|allow|disallow)\s*:\s*([^#]*)/i.exec(line);
     if (!m) continue;
     const key = m[1].toLowerCase(), value = m[2].trim();
@@ -27,7 +37,7 @@ export function robotsAllow(txt: string, path: string, agent = 'nirinbot'): bool
   }
   const mine = groups.filter((g) => g.agents.some((a) => a !== '*' && agent.startsWith(a)));
   const rules = (mine.length ? mine : groups.filter((g) => g.agents.includes('*'))).flatMap((g) => g.rules)
-    .filter(([, p]) => new RegExp('^' + p.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\$(?!$)/g, '\\$')).test(path))
+    .filter(([, p]) => covers(p, path))
     .sort((a, b) => b[1].length - a[1].length || Number(b[0]) - Number(a[0]));
   return rules[0]?.[0] ?? true;
 }
@@ -57,7 +67,7 @@ export async function summarise(bodies: Map<number, string>): Promise<number> {
   if (!process.env.ANTHROPIC_API_KEY) return 0;
   const queue = await q<{ id: number; title: string; url: string; format: string; platform: string }>(
     `select id, title, url, format, platform from items where status in ('published', 'private', 'mail') and summary_by is null and format in ('article','video','podcast') and platform in ('web','youtube','email')
-     order by published_at desc limit ${PER_RUN}`);
+     order by (status = 'private'), published_at desc limit ${PER_RUN}`);
   const stopAt = Date.now() + 150_000;
   let done = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {

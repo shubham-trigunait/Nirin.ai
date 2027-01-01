@@ -25,8 +25,8 @@ async function more(token: string): Promise<{ gender?: string; born?: string }> 
 }
 
 /** The ID token comes straight from Google over an encrypted connection, so its claims are checked but its signature need not be. */
-export async function googleSignIn(code: string, redirect: string, nonce: string): Promise<Identity> {
-  const t = await google({ code, redirect_uri: redirect, grant_type: 'authorization_code' });
+export async function googleSignIn(code: string, redirect: string, nonce: string, verifier: string): Promise<Identity> {
+  const t = await google({ code, redirect_uri: redirect, code_verifier: verifier, grant_type: 'authorization_code' });
   const c = JSON.parse(Buffer.from(String(t.id_token).split('.')[1], 'base64url').toString('utf8'));
   if (c.aud !== process.env.GOOGLE_CLIENT_ID || !['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.exp * 1000 < Date.now() || c.nonce !== nonce || !c.sub) throw new Error('Google reply did not match');
   const email = String(c.email ?? '').toLowerCase();
@@ -76,15 +76,7 @@ export async function signIn(who: Identity, now: { id: string; user: User | null
   return token;
 }
 
-/** Counts an attempt and says whether it is allowed. Keys are hashed, and old rows are removed after a day. */
-export async function allow(what: string, most: number, minutes: number): Promise<boolean> {
-  const key = hash(what);
-  await q(`delete from attempts where at < now() - interval '1 day'`);
-  const [{ n }] = await q(`select count(*)::int as n from attempts where what=$1 and at > now() - make_interval(mins => $2::int)`, [key, minutes]);
-  if (n >= most) return false;
-  await q('insert into attempts (what) values ($1)', [key]);
-  return true;
-}
+export { allow } from './limit';
 
 /** Turns what people type into an international number. A bare ten-digit number is taken as Indian. */
 export function phoneNumber(raw: string): string | null {

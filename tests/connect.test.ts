@@ -13,8 +13,8 @@ const ch = (c: string) => `UC${c.repeat(22)}`;
 
 test('connections are sealed, and searches follow the answers', async () => {
   const { seal, unseal } = await import('../lib/vault'); const { searches } = await import('../lib/persona');
-  const s = seal('refresh-1'); assert.ok(!s.includes('refresh')); assert.equal(unseal(s), 'refresh-1'); assert.notEqual(seal('x'), seal('x'));
-  assert.throws(() => unseal(s.slice(0, -2) + (s.endsWith('AA') ? 'BB' : 'AA')));
+  const s = seal('refresh-1', 'a'); assert.ok(!s.includes('refresh')); assert.equal(unseal(s, 'a'), 'refresh-1'); assert.notEqual(seal('x', 'a'), seal('x', 'a')); assert.throws(() => unseal(s, 'b'), 'a token moved to another row does not open');
+  assert.throws(() => unseal(s.slice(0, -2) + (s.endsWith('AA') ? 'BB' : 'AA'), 'a'));
   const t = [{ id: 1, name: 'AI' }, { id: 2, name: 'Ports' }];
   const a = searches({ industry: 'shipping', goal: 'promotion' }, t, 1);
   assert.equal(a.length, 5); assert.ok(a.some((x) => x.text === 'how to get promoted in shipping and logistics')); assert.ok(a.some((x) => x.length === 'short') && a.some((x) => x.length === 'medium'));
@@ -41,7 +41,7 @@ test('a whole YouTube connection, mocked', async () => {
     throw new Error(`unexpected ${u}`);
   }) as any;
   const p = { started: true, topics: [] as number[], answers: { industry: 'shipping', goal: 'promotion' }, goals: {} }; await save(V, p);
-  const A = await c.link(V, 'youtube', 'code', 'https://x.test/cb'); await c.sync(A);
+  const A = await c.link(V, 'youtube', 'code', 'https://x.test/cb', 'v'); await c.sync(A);
   const row = (await c.connections(V))[0];
   assert.equal(row.state, 'working'); assert.equal(row.name, 'Shubham'); assert.equal(row.found, 3);
   assert.ok(!JSON.stringify(await q('select * from connections')).includes('refresh-secret'), 'the token is never stored readable');
@@ -51,12 +51,12 @@ test('a whole YouTube connection, mocked', async () => {
   const searched = seen.filter((s) => s.u.includes('/search?')).length; assert.ok(searched > 0 && searched <= 5);
   await c.sync(A); assert.equal(seen.filter((s) => s.u.includes('/search?')).length, searched, 'searches run once a day');
   await q(`update follows set via='hidden' where handle=$1`, [ch('a')]); await c.sync(A); assert.equal((await q(`select via from follows where handle=$1`, [ch('a')]))[0].via, 'hidden', 'a removed channel stays removed');
-  assert.equal(await c.link(V, 'youtube', 'code', 'https://x.test/cb'), A, 'the same account again renews it');
-  await q(`update connections set account='' where id=$1`, [A]); assert.equal(await c.link(V, 'youtube', 'code', 'https://x.test/cb'), A, 'also when it was connected before the upgrade');
+  assert.equal(await c.link(V, 'youtube', 'code', 'https://x.test/cb', 'v'), A, 'the same account again renews it');
+  await q(`update connections set account='' where id=$1`, [A]); assert.equal(await c.link(V, 'youtube', 'code', 'https://x.test/cb', 'v'), A, 'also when it was connected before the upgrade');
   await q(`update connections set account='' where id=$1`, [A]); await c.sync(A); assert.equal((await c.connections(V))[0].account, 'one', 'an update fills it in');
-  who = 'two'; const B = await c.link(V, 'youtube', 'code', 'https://x.test/cb'); assert.notEqual(B, A); await c.sync(B);
+  who = 'two'; const B = await c.link(V, 'youtube', 'code', 'https://x.test/cb', 'v'); assert.notEqual(B, A); await c.sync(B);
   assert.deepEqual((await c.connections(V)).map((x) => x.name), ['Shubham', 'Work']); assert.equal(seen.filter((s) => s.u.includes('/search?')).length, searched, 'a second account does not search again');
-  for (const n of ['3', '4', '5']) { who = n; names[n] = n; await c.link(V, 'youtube', 'code', 'https://x.test/cb'); } who = '6'; await assert.rejects(c.link(V, 'youtube', 'code', 'https://x.test/cb'), /most/);
+  for (const n of ['3', '4', '5']) { who = n; names[n] = n; await c.link(V, 'youtube', 'code', 'https://x.test/cb', 'v'); } who = '6'; await assert.rejects(c.link(V, 'youtube', 'code', 'https://x.test/cb', 'v'), /most/);
   await c.unlink('someone-else', A); assert.equal((await c.connections(V)).length, 5, 'only the owner can disconnect');
   await c.unlink(V, A); assert.equal(revoked, '', 'the permission stays while the same Google account is in use'); await c.sync(B); assert.ok((await q('select 1 from follows where visitor=$1 and source=$2', [V, B])).length);
   refuse = true; await c.sync(B); assert.equal((await c.connections(V)).find((x) => x.id === B)!.state, 'lapsed');
@@ -82,7 +82,7 @@ test('newsletters from Gmail: private, learning only, and personal mail is never
     opened.push(id); return ok({ internalDate: m.internalDate, payload: { headers: m.headers, parts: m.parts } });
   }) as any;
   const P = '22222222-2222-4222-8222-222222222222', O = '33333333-3333-4333-8333-333333333333', profile = { started: true, topics: [], answers: {}, goals: {} }, feed = async (v: string, filters = {}) => (await getFeed({ visitor: v, profile, filters, limit: 60 })).filter((i) => i.platform === 'email');
-  const one = await c.link(P, 'email', 'code', 'cb'); await c.sync(one);
+  const one = await c.link(P, 'email', 'code', 'cb', 'v'); await c.sync(one);
   assert.equal((await c.connections(P))[0].state, 'working', (await c.connections(P))[0].note);
   const mine = await feed(P); assert.deepEqual(mine.map((i) => i.title).sort(), ['Leadership digest', 'Port leadership lessons']);
   assert.ok(!opened.includes('m2') && !opened.includes('m3'), 'personal mail and bills are not opened');
@@ -93,8 +93,8 @@ test('newsletters from Gmail: private, learning only, and personal mail is never
   const react = (v: string) => POST(new NextRequest('https://n.test/r', { method: 'POST', headers: { cookie: `sift_visitor=${v}` }, body: JSON.stringify({ id: sub.id, vote: 1, saved: true }) }));
   assert.equal((await react(O)).status, 404); assert.equal((await react(P)).status, 200); assert.equal((await feed(P, { saved: '1' })).length, 1); assert.ok(!(await votes()).liked.includes(sub.title), 'private titles never leave as a hint for others');
   const n = opened.length; await c.sync(one); assert.ok(!opened.slice(n).includes('m1'), 'known letters are not read again');
-  address = 'work@gmail.com'; const two = await c.link(P, 'email', 'code', 'cb'); await c.sync(two); assert.equal((await feed(P)).length, 4, 'both inboxes');
-  const other = await c.link(O, 'email', 'code', 'cb'); await c.sync(other); assert.equal((await feed(O)).length, 2, 'the same letter for two people stays two items');
+  address = 'work@gmail.com'; const two = await c.link(P, 'email', 'code', 'cb', 'v'); await c.sync(two); assert.equal((await feed(P)).length, 4, 'both inboxes');
+  const other = await c.link(O, 'email', 'code', 'cb', 'v'); await c.sync(other); assert.equal((await feed(O)).length, 2, 'the same letter for two people stays two items');
   const { DELETE } = await import('../app/api/follow/route'); await DELETE(new NextRequest('https://n.test/f', { method: 'DELETE', headers: { cookie: `sift_visitor=${P}` }, body: JSON.stringify({ platform: 'email', handle: 'w@ports.test' }) }));
   assert.equal((await feed(P)).length, 2); await c.sync(one); assert.equal((await feed(P)).length, 2, 'a removed newsletter stays away'); assert.equal((await feed(O)).length, 2);
   await c.unlink(P, one); assert.equal((await feed(P)).length, 1); await c.unlink(P, two); assert.equal((await q('select 1 from items where owner=$1', [P])).length, 0); assert.equal((await feed(O)).length, 2);

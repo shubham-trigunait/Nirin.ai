@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { who } from '@/lib/visitor';
+import { busy } from '@/lib/limit';
 
 export async function POST(req: NextRequest) {
+  const no = await busy(req, 'seen', 1500); if (no) return no;
   const b = await req.json().catch(() => null);
   const visitor = (await who(req.cookies)).id;
   const ids = (Array.isArray(b?.ids) ? b.ids : []).filter((n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) < 2 ** 31).slice(0, 30);

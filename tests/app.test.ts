@@ -63,6 +63,8 @@ test('a full collection with every source, mocked', async () => {
   for (const [k, v] of [['yt_shorts', 'pm'], ['yt_channel', '@a'], ['ig_creator', 'maker'], ['x_account', '@dev'], ['feed', 'https://1.1.1.1/feed'], ['hn_search', 'ai'], ['feed', 'http://127.0.0.1/']]) await q('insert into sources (kind,value,topic_id) values ($1,$2,$3)', [k, v, ids[0]]);
   const seen: string[] = []; let claudeCalls = 0, summaryCalls = 0;
   const vid = (id: string, d: string) => ({ id, snippet: { title: `V ${id}`, description: 'd', channelTitle: 'Chan', channelId: 'UC1', publishedAt: now, liveBroadcastContent: 'none', thumbnails: {} }, contentDetails: { duration: d }, status: { embeddable: true } });
+  const { net } = await import('../lib/net'); const real = net.ask; // pages go through the mock, except addresses the real one refuses
+  net.ask = async (u, m) => { if (u.hostname === '127.0.0.1') return real(u, m); const r = await fetch(u); return { status: r.status, location: null, text: await r.text() }; };
   globalThis.fetch = (async (input: any, init: any) => {
     const u = String(input); seen.push(u);
     const ok = (b: any) => new Response(typeof b === 'string' ? b : JSON.stringify(b));

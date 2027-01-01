@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { connection } from 'next/server';
 import '@fontsource-variable/hanken-grotesk/wght.css';
 import './globals.css';
 import { APP_NAME, TAGLINE } from '@/lib/brand';
@@ -9,6 +10,8 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#fffaf2', interactiveWidget: 'resizes-content' };
 
-export default function Root({ children }: { children: React.ReactNode }) {
+/** Every page is made per request, because its scripts carry that request's one-time code (proxy.ts). */
+export default async function Root({ children }: { children: React.ReactNode }) {
+  await connection();
   return <html lang="en"><body>{children}</body></html>;
 }

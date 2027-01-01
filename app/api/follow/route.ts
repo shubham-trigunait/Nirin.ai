@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { accessToken } from '@/lib/connect';
 import { q } from '@/lib/db';
 import { keep } from '@/lib/keep';
+import { busy, told } from '@/lib/limit';
 import { findChannel } from '@/lib/sources/youtube';
 import { identify } from '@/lib/visitor';
 
@@ -9,6 +10,7 @@ const MAX = 25;
 const clean = (s: string) => s.trim().replace(/^https?:\/\/(www\.|m\.)?(youtube\.com|instagram\.com|x\.com|twitter\.com)\//i, '').replace(/^channel\//, '').replace(/[/?#].*$/, '').replace(/^@/, '');
 
 export async function POST(req: NextRequest) {
+  const no = await busy(req, 'follow', 120); if (no) return no;
   const b = await req.json().catch(() => null);
   const platform = String(b?.platform ?? ''), raw = String(b?.value ?? '').slice(0, 300);
   const { id, remember } = await identify(req);
@@ -33,10 +35,11 @@ export async function POST(req: NextRequest) {
     if (n >= MAX) return fail(`You can follow up to ${MAX} here. Remove one first`);
     await q(`insert into follows (visitor, platform, handle, label, url) values ($1,$2,$3,$4,$5) on conflict (visitor, platform, handle) do update set via='added'`, [id, platform, f.handle, f.label, f.url]);
     return remember(NextResponse.json({ message: `Added ${f.label}. Their informative posts join your feed after the next daily update` }));
-  } catch (e) { return fail(e instanceof TypeError ? 'Paste the full link, starting with https://' : (e as Error).message.slice(0, 200)); }
+  } catch (e) { return fail(e instanceof TypeError ? 'Paste the full link, starting with https://' : told(e)); }
 }
 
 export async function DELETE(req: NextRequest) {
+  const no = await busy(req, 'follow', 120); if (no) return no;
   const b = await req.json().catch(() => null);
   const { id } = await identify(req);
   if (b?.platform === 'email') await q(`delete from items where owner=$1 and platform='email' and creator in (select label from follows where visitor=$1 and platform='email' and handle=$2)`, [id, String(b?.handle)]);

@@ -2,6 +2,7 @@ import { after, type NextRequest, NextResponse } from 'next/server';
 import { connections, isStuck, sync, unlink } from '@/lib/connect';
 import { q } from '@/lib/db';
 import { identify } from '@/lib/visitor';
+import { busy } from '@/lib/limit';
 
 export const maxDuration = 300;
 const find = async (req: NextRequest) => {
@@ -11,6 +12,7 @@ const find = async (req: NextRequest) => {
 
 /** Update one connected account now. */
 export async function POST(req: NextRequest) {
+  const no = await busy(req, 'connect', 60); if (no) return no;
   const { c } = await find(req), fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
   if (!c) return fail('That account is not connected', 404);
   if (c.state === 'lapsed') return fail('Reconnect this account first');
@@ -23,6 +25,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const no = await busy(req, 'connect', 60); if (no) return no;
   const { visitor, c } = await find(req);
   if (c) await unlink(visitor, c.id);
   return NextResponse.json({ ok: true });
