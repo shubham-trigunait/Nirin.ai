@@ -83,5 +83,5 @@ export async function summarise(bodies: Map<number, string>): Promise<number> {
 
 /** Until a summary exists, show the publisher's own introduction, one sentence per line. */
 export function introBullets(excerpt: string): string[] {
-  return (excerpt.match(/[^.!?…]+(?:[.!?…](?!\s)[^.!?…]*)*[.!?…]*/g) ?? []).map((s) => s.trim()).filter((s) => s.length > 20).slice(0, 4);
+  return (excerpt.replace(/https?:\/\/\S+/g, '').match(/[^.!?…]+(?:[.!?…](?!\s)[^.!?…]*)*[.!?…]*/g) ?? []).map((s) => s.trim()).filter((s) => s.length > 20).slice(0, 4);
 }
