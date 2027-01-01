@@ -12,7 +12,7 @@ Next.js App Router, TypeScript, Postgres (PGlite locally when `DATABASE_URL` is 
 - `lib/mailer.ts`: sign-in codes by email. `lib/details.ts`: name, gender, date of birth and the minimum age. `lib/place.ts`: position to city, offline. Never store or log coordinates, and never use gender or date of birth in ranking.
 - `lib/keep.ts`: links shared from phones, saved as `private` items that only the person who saved them sees.
 - `lib/connect.ts`: a person's own YouTube and Gmail accounts, several of each. `lib/sources/gmail.ts` reads newsletters only. They are stored with status `mail` and an `owner`; every query that shows items must respect `owner`, and the letter's text is never stored. Tokens are sealed by `lib/vault.ts`. Never log or return them, and ask only for `youtube.readonly` and `gmail.readonly`. `lib/admit.ts`: the one door every item passes through.
-- `lib/feed.ts`: ranking and filters. `components/Slide.tsx`: one item and its embed.
+- `lib/feed.ts`: ranking and filters. `components/Slide.tsx`: one item and its embed. `components/Player.tsx`: the single YouTube player shared by every slide, so that sound survives a swipe. Never give slides their own.
 - `app/manage`: admin. Every server action must call `requireAdmin()` first.
 - `lib/db.ts` creates tables, then runs `UPGRADE` if the newest table is missing. For another change, add a new step in the same way and extend `tests/upgrade.test.ts`.
 

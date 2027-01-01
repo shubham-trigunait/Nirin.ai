@@ -39,14 +39,16 @@ dialog { border: 0; padding: 0; color: inherit; } dialog::backdrop { background:
 .chips button { border: 1.5px solid var(--line); background: none; border-radius: 22px; min-height: 44px; padding: 0 1rem; } .chips button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 /* Feed */
-.feed { flex: 1; min-height: 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior-y: contain; scrollbar-width: none; outline: 0; } .feed::-webkit-scrollbar { display: none; }
+.feed { position: relative; flex: 1; min-height: 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior-y: contain; scrollbar-width: none; outline: 0; } .feed::-webkit-scrollbar { display: none; }
 .slide { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; overflow: hidden; background: color-mix(in srgb, var(--c) 42%, var(--paper)); }
 .slide[data-kind=reel] { background: var(--night); color: #fff6ee; }
 .stage { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
 .tall { position: relative; height: min(100cqh, 100cqw * 16 / 9); aspect-ratio: 9 / 16; overflow: hidden; }
 .tall img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card { position: relative; width: 100cqw; height: 100cqh; background: #fff; }
-.slide iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* The one YouTube player, laid over the active slide's [data-slot]. Nothing may cover it. */
+.player { position: absolute; top: 0; left: 0; width: 100%; height: 200px; background: #000; overflow: hidden; }
+.slide iframe, .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .reading { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: safe center; gap: 1.1rem; padding: 1.1rem 1.25rem .5rem; }
 .reading h2 { font-size: 1.72rem; flex: none; } .reading ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .72rem; font-size: 1.09rem; line-height: 1.4; flex: none; }
 .reading li { padding-left: 1.15rem; position: relative; } .reading li::before { content: ''; position: absolute; left: 0; top: .52em; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--c) 45%, var(--accent)); }

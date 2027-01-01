@@ -6,6 +6,7 @@ import { send } from '@/lib/send';
 import { FORMATS, PLATFORMS, type FeedItem } from '@/lib/types';
 import { Ask } from './Ask';
 import { Icon } from './Icons';
+import { Player, type PlayerHandle, type Sound } from './Player';
 import { Shell } from './Shell';
 import { Slide } from './Slide';
 
@@ -19,7 +20,9 @@ export function Feed({ initial, questions, page, since, name, tagline }: { initi
   const [active, setActive] = useState(0);
   const [more, setMore] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const [sound, setSound] = useState<Sound>('off'), [plain, setPlain] = useState(false);
+  const player = useRef<PlayerHandle>(null);
+  const hear = useCallback((on: boolean) => player.current?.sound(on), []);
   const [answered, setAnswered] = useState<Record<number, string>>({});
   const [sheet, setSheet] = useState(false);
   const busy = useRef(false), box = useRef<HTMLElement>(null), seen = useRef(new Set<number>()), turn = useRef(0);
@@ -78,13 +81,14 @@ export function Feed({ initial, questions, page, since, name, tagline }: { initi
   };
   const choose = (f: Filters) => { setFilters(f); setItems([]); setActive(0); setMore(true); setSheet(false); box.current?.scrollTo(0, 0); load([], f, true); };
   const filtered = !!(filters.format || filters.from);
+  const video = now?.kind === 'item' && now.item.platform === 'youtube' && now.item.embed_id ? now.item : null;
   const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
 
   return (
     <Shell at="/" name={name} tagline={tagline} dark={dark} right={<button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
       <main className="feed" ref={box} tabIndex={-1}>
         {entries.map((e, n) => e.kind === 'item'
-          ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} muted={muted} setMuted={setMuted} go={go} last={n === entries.length - 1 && !more} />
+          ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} sound={n === active ? sound : 'off'} hear={hear} plain={plain} last={n === entries.length - 1 && !more} />
           : (
             <section key={`q${e.q.id}`} className="slide asking" data-n={n} aria-label="A question from Nirin">
               {answered[e.slot]
@@ -96,6 +100,7 @@ export function Feed({ initial, questions, page, since, name, tagline }: { initi
           <div className="blank"><h2>{filtered ? 'Nothing matches that filter' : 'Nothing new on your topics yet'}</h2><p>{filtered ? 'Try another type or site.' : 'New items arrive every day. You can also add topics in Settings.'}</p>
             {filtered ? <button className="solid" onClick={() => choose({})}>Show everything</button> : <Link className="solid" href="/settings">Open settings</Link>}</div>))}
         {failed && <div className="blank"><p>More items did not load.</p><button className="solid" onClick={() => load(items, filters, true)}>Try again</button></div>}
+        {!plain && <Player ref={player} box={box} n={active} item={video} wanted onSound={setSound} onFail={() => setPlain(true)} />}
       </main>
       <div className="steps"><button onClick={() => go(-1)} disabled={active === 0} aria-label="Previous"><Icon name="prev" /></button><button onClick={() => go(1)} disabled={active >= entries.length - 1} aria-label="Next"><Icon name="next" /></button></div>
       {sheet && <FilterSheet now={filters} onPick={choose} onClose={() => setSheet(false)} />}
