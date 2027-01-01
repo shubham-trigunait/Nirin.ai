@@ -13,9 +13,8 @@ const EVERY = 10;
 type Filters = { format?: string; from?: string };
 type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number };
 
-export function Feed({ initial, questions, page, since, name, status: first }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; name: string; status: string }) {
+export function Feed({ initial, questions, page, since, name, tagline }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; name: string; tagline: string }) {
   const [items, setItems] = useState(initial);
-  const [status, setStatus] = useState(first);
   const [filters, setFilters] = useState<Filters>({});
   const [active, setActive] = useState(0);
   const [more, setMore] = useState(true);
@@ -73,8 +72,7 @@ export function Feed({ initial, questions, page, since, name, status: first }: {
   }, [go]);
 
   // An answer changes what comes next, so everything after the question is chosen again.
-  const learned = (slot: number, label: string, now: string) => {
-    setStatus(now);
+  const learned = (slot: number, label: string) => {
     setAnswered((a) => ({ ...a, [slot]: label }));
     load(items.slice(0, (slot + 1) * EVERY), filters, true);
   };
@@ -83,7 +81,7 @@ export function Feed({ initial, questions, page, since, name, status: first }: {
   const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
 
   return (
-    <Shell at="/" name={name} status={status} dark={dark} right={<button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
+    <Shell at="/" name={name} tagline={tagline} dark={dark} right={<button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
       <main className="feed" ref={box} tabIndex={-1}>
         {entries.map((e, n) => e.kind === 'item'
           ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} muted={muted} setMuted={setMuted} go={go} last={n === entries.length - 1 && !more} />
@@ -91,7 +89,7 @@ export function Feed({ initial, questions, page, since, name, status: first }: {
             <section key={`q${e.q.id}`} className="slide asking" data-n={n} aria-label="A question from Nirin">
               {answered[e.slot]
                 ? <div className="ask"><h2>{answered[e.slot] === '-' ? 'No problem.' : 'Got it.'}</h2><p>{answered[e.slot] === '-' ? 'I will ask something else later.' : `“${answered[e.slot]}” now shapes what comes next. You can change it in Settings.`}</p><button className="solid" onClick={() => go(1)}>Keep going</button></div>
-                : <Ask q={e.q} onDone={(l, s) => learned(e.slot, l, s)} onSkip={() => { setAnswered((a) => ({ ...a, [e.slot]: '-' })); go(1); }} />}
+                : <Ask q={e.q} onDone={(l) => learned(e.slot, l)} onSkip={() => { setAnswered((a) => ({ ...a, [e.slot]: '-' })); go(1); }} />}
             </section>
           ))}
         {!entries.length && !failed && (more ? <p className="wait" role="status">Finding things for you</p> : (

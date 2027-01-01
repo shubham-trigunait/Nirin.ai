@@ -3,7 +3,7 @@ import { Connections } from '@/components/Connections';
 import { Knows } from '@/components/Knows';
 import { Shell } from '@/components/Shell';
 import { Topics } from '@/components/Topics';
-import { APP_NAME } from '@/lib/brand';
+import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { q } from '@/lib/db';
 import { me } from '@/lib/me';
 
@@ -31,14 +31,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     { id: 'linkedin', name: 'LinkedIn', field: 'Link to a post', on: true, about: 'LinkedIn does not share feeds with other apps. Paste a link to any post and it is saved to your Library.', off: '' },
   ];
   return (
-    <Shell at="/settings" name={APP_NAME} status={status}>
+    <Shell at="/settings" name={APP_NAME} tagline={TAGLINE}>
       <main className="page">
         <h1>Settings</h1>
         {note && <p className="notice" role="status">{note}</p>}
         <section><h2>Feed topics</h2><p>You only see items on the topics you choose.</p><Topics all={topics} chosen={profile.topics} /></section>
         <section><h2>Feed accounts</h2><p>Posts from these still have to be informative and on your topics.</p><Connections rows={rows} follows={follows} /></section>
         <section><h2>What is kept out</h2><p>Adult content, gambling and clickbait are always filtered out. This cannot be turned off. If something slips through, tap the thumbs down.</p></section>
-        <section id="you"><h2>What I know about you</h2><Knows answers={profile.answers} /></section>
+        <section id="you"><h2>What I know about you</h2><p>{status}.</p><Knows answers={profile.answers} /></section>
       </main>
     </Shell>
   );

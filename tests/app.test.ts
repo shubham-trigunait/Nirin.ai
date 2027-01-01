@@ -112,7 +112,7 @@ test('summaries, robots and questions', async () => {
   const { QUESTIONS, TAGS, GOALS, weights, tuned } = await import('../lib/persona');
   for (const q of QUESTIONS) { assert.ok(q.options.length >= 3 && q.options.length <= 10); for (const o of q.options) for (const k of Object.keys(o.w)) assert.ok(k in TAGS || /^f:(short|video|article|podcast)$/.test(k), k); }
   for (const g of GOALS) for (const t of g.tags) assert.ok(t in TAGS);
-  assert.equal(weights({ industry: 'shipping', aiuse: 'no' }, ['ai']).ai, -18); assert.match(tuned({ industry: 'shipping' }, []), /shipping/i);
+  assert.equal(weights({ industry: 'shipping', aiuse: 'no' }, ['ai']).ai, -18); assert.match(tuned({ industry: 'shipping' }, []), /leans towards shipping/);
 });
 
 test('answers, topics, follows and history change the feed', async () => {

@@ -100,8 +100,8 @@ export function weights(answers: Answers, goals: string[]): Record<string, numbe
   return out;
 }
 
-/** The one-line status under the avatar. */
+/** One line in Settings that says what the feed leans towards. */
 export function tuned(a: Answers, goals: string[]): string {
   const top = Object.entries(weights(a, goals)).filter(([k, v]) => v >= 7 && k in TAGS && k !== 'basics' && k !== 'advanced').sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k]) => TAGS[k as Tag]);
-  return top.length ? `Tuned to ${top.map((t, i) => (t === 'AI' ? t : t[0].toLowerCase() + t.slice(1))).join(' and ')}` : 'Getting to know you';
+  return top.length ? `Your feed leans towards ${top.map((t, i) => (t === 'AI' ? t : t[0].toLowerCase() + t.slice(1))).join(' and ')}` : 'Your feed is not personal yet';
 }

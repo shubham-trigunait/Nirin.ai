@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { send } from '@/lib/send';
-import { Drop, Icon } from './Icons';
+import { Avatar, Icon } from './Icons';
 
 type T = { id: number; name: string; color: string };
 export function Topics({ all, chosen, first }: { all: T[]; chosen: number[]; first?: boolean }) {
@@ -22,7 +22,7 @@ export function Topics({ all, chosen, first }: { all: T[]; chosen: number[]; fir
   if (!first) return <>{list}<p className="note" role="status">{state.note}</p></>;
   return (
     <main className="start">
-      <Drop size={56} />
+      <Avatar size={88} />
       <h1>What do you want to learn about?</h1>
       <p>Your feed will only show useful things on the topics you pick. You can change them any time.</p>
       {list}

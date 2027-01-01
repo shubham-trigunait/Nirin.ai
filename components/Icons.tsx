@@ -11,12 +11,7 @@ const P: Record<string, React.ReactNode> = {
 export function Icon({ name, fill, flip }: { name: keyof typeof P | string; fill?: boolean; flip?: boolean }) {
   return <svg className="ic" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: fill ? 'currentColor' : 'none', transform: flip ? 'rotate(180deg)' : undefined }}>{P[name]}</svg>;
 }
-/** Nirin: a drop of water, because "nir" is water. */
-export function Drop({ size = 30 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" className="drop">
-      <path d="M20 2C14 11 6 17 6 25a14 14 0 0028 0C34 17 26 11 20 2z" fill="#8A5CC7" />
-      <circle cx="15" cy="25" r="2.300" fill="#FFFAF2" /><circle cx="25" cy="25" r="2.300" fill="#fff" />
-    </svg>
-  );
+/** Nirin, the character. The artwork lives in public/nirin.svg, so the picture is changed in one place. */
+export function Avatar({ size = 36 }: { size?: number }) {
+  return <img className="avatar" src="/nirin.svg" width={size} height={size} alt="" />;
 }
