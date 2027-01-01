@@ -6,7 +6,7 @@ import { COOKIE, cookieOptions, identify, SESSION } from '@/lib/visitor';
 export async function POST(req: NextRequest) {
   const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
   if (!phoneReady()) return fail('Signing in by phone is not ready yet');
-  const b = await req.json().catch(() => null), to = phoneNumber(String(b?.phone ?? '').slice(0, 30));
+  const b = await req.json().catch(() => null), to = phoneNumber(String(b?.to ?? '').slice(0, 30));
   if (!to) return fail('Enter a valid mobile number');
   const ip = req.headers.get('x-real-ip') ?? 'unknown';
   try {

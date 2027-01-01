@@ -7,6 +7,7 @@ import { Topics } from '@/components/Topics';
 import { googleReady, phoneReady, signInReady } from '@/lib/account';
 import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { q } from '@/lib/db';
+import { emailReady } from '@/lib/mailer';
 import { me } from '@/lib/me';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -20,7 +21,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <main className="page">
         <h1>Settings</h1>
         {taken && <p className="notice" role="status">That Google account already belongs to another Nirin account.</p>}
-        {(user || signInReady()) && <section id="account"><h2>Account</h2><Account name={user ? user.name : null} ways={ways} google={googleReady()} phone={phoneReady()} /></section>}
+        {(user || signInReady()) && <section id="account"><h2>Account</h2><Account name={user ? user.name : null} ways={ways} google={googleReady()} email={emailReady()} phone={phoneReady()} /></section>}
         <section><h2>Feed topics</h2><p>You only see items on the topics you choose.</p><Topics all={topics} chosen={profile.topics} /></section>
         <section><h2>Connectors</h2><p>Use your own YouTube and other accounts to shape your feed.</p><Link className="solid" href="/connectors">Open connectors</Link></section>
         <section><h2>What is kept out</h2><p>Adult content, gambling and clickbait are always filtered out. This cannot be turned off. If something slips through, tap the thumbs down.</p></section>

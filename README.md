@@ -1,4 +1,4 @@
-# Nirin.ai
+# Nirin
 
 A personal feed that helps people learn. Short videos, article summaries, podcasts and posts on the topics they choose, one full screen at a time, made for phones.
 
@@ -40,7 +40,7 @@ You need a computer for about 30 minutes. Steps 1 to 4 are enough to go live.
 
 9. **Connect YouTube:** lets people sign in and use their own YouTube for suggestions. No API key is needed for this. In Google Cloud, enable **YouTube Data API v3**, set up the consent screen (External), add the `youtube.readonly` scope and yourself as a test user, and create an OAuth client of type Web application. Its redirect address is shown on `/manage`. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. `CRON_SECRET` must be 16 or more characters, because it also locks the stored connections; changing it means everyone connects again. In Testing, connections end after 7 days and only listed test users can connect. Google must verify the app before the public can.
 
-10. **Accounts:** Google sign-in switches on with the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and the same redirect address. Anyone can use it, because it asks only for name and email. For sign-in by mobile number, create a Twilio account and a Verify service, then add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SID`. Every code is paid for. `MAX_SMS_PER_DAY` (50) is a hard stop, and `PHONE_COUNTRIES` (91) limits where codes are sent.
+10. **Accounts:** Google sign-in switches on with the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and the same redirect address. Anyone can use it, because it asks only for name and email. To fill in gender and birthday from Google too, enable the **People API**, add the `user.birthday.read` and `user.gender.read` scopes, get them verified by Google, then set `GOOGLE_PROFILE=on`. Setting it earlier blocks everyone who is not a listed test user. For sign-in by email code, verify your domain at resend.com and add `RESEND_API_KEY` and `EMAIL_FROM`. For sign-in by mobile number, create a Twilio account and a Verify service, then add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SID`. Every code is paid for. `MAX_SMS_PER_DAY` (50) is a hard stop, and `PHONE_COUNTRIES` (91) limits where codes are sent.
 11. **Share to Nirin:** works as it is. Android uses the installed app's share menu. iPhone uses a Shortcut with a private address, explained under Connectors. Once you have made a Shortcut, share it as an iCloud link with an import question for the address and set `IOS_SHORTCUT_URL`, so others can add it in one tap.
 
 Redeploy after changing any variable. Vercel's free plan is for personal, non-commercial use, so move to a paid plan before running ads or charging.

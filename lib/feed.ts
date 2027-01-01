@@ -19,7 +19,7 @@ export function cleanFilters(f: Record<string, unknown>): Filters {
 type Ask = { visitor: string; profile: Profile; filters?: Filters; exclude?: number[]; only?: number; tags?: string[]; limit?: number; since?: string };
 
 /**
- * Order: usefulness, votes, what the person told us and who they follow, minus age and what they have already seen.
+ * Order: usefulness, votes, what the person told us and who they follow, where they live, minus age and what they have already seen.
  * Only topics they chose are included. Repeats from one creator are pushed down.
  */
 export async function getFeed({ visitor, profile, filters = {}, exclude = [], only, tags, limit = PAGE, since }: Ask): Promise<FeedItem[]> {
@@ -31,10 +31,12 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
                where position(' ' || w.key || ' ' in i.tags || ' f:' || i.format || ' ') > 0), 0)))
            + case when exists (select 1 from follows f where f.visitor = $1 and f.via <> 'hidden' and lower(rtrim(f.url, '/')) = lower(rtrim(coalesce(i.creator_url, ''), '/'))) then 25 else 0 end
            + case when exists (select 1 from picks k where k.visitor = $1 and k.item_id = i.id) then 18 else 0 end
+           + case when exists (select 1 from users u where u.id = $1 and u.city <> '' and (position(' ' || lower(u.city) || ' ' in words.said) > 0 or position(' ' || lower(u.country) || ' ' in words.said) > 0)) then 12 else 0 end
            - case when exists (select 1 from views v where v.visitor = $1 and v.item_id = i.id and v.at < $6::timestamptz) then 70 else 0 end
            - case when me.vote = -1 then 200 else 0 end
            - 1.5 * extract(epoch from now() - i.published_at) / 86400 as heat
        from items i left join topics t on t.id = i.topic_id
+       cross join lateral (select ' ' || regexp_replace(lower(i.title || ' ' || i.excerpt), '[^[:alnum:]]+', ' ', 'g') || ' ' as said) words
        left join reactions me on me.item_id = i.id and me.visitor = $1
        where (case when $4::boolean then me.saved and i.status in ('published', 'private') else i.status = 'published' and t.id is not null end)
          and ($2::text is null or i.format = $2::text) and ($3::text is null or i.platform = $3::text)

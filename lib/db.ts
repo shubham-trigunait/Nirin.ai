@@ -75,9 +75,11 @@ alter table picks enable row level security;
 /** Third upgrade: accounts, and a private address for saving links from other apps. users.id is the same ID the rest of a person's data uses. */
 const UPGRADE_3 = `
 select pg_advisory_xact_lock(7343);
-create table if not exists users (id text primary key, name text not null default '', created_at timestamptz not null default now());
+create table if not exists users (
+  id text primary key, name text not null default '', gender text not null default '', born date,
+  city text not null default '', country text not null default '', joined_at timestamptz, created_at timestamptz not null default now());
 create table if not exists identities (
-  provider text not null, subject text not null, label text not null, user_id text not null references users(id) on delete cascade,
+  provider text not null, subject text not null, label text not null, email text, user_id text not null references users(id) on delete cascade,
   created_at timestamptz not null default now(), primary key (provider, subject));
 create index if not exists identities_user on identities (user_id);
 create table if not exists sessions (
@@ -85,11 +87,13 @@ create table if not exists sessions (
   created_at timestamptz not null default now(), expires_at timestamptz not null);
 create table if not exists attempts (what text not null, at timestamptz not null default now());
 create index if not exists attempts_what on attempts (what, at);
+create table if not exists email_codes (email text primary key, code text not null, tries int not null default 0, expires_at timestamptz not null);
 create table if not exists share_keys (visitor text primary key, key text not null unique, used_at timestamptz);
 alter table users enable row level security;
 alter table identities enable row level security;
 alter table sessions enable row level security;
 alter table attempts enable row level security;
+alter table email_codes enable row level security;
 alter table share_keys enable row level security;
 `;
 
