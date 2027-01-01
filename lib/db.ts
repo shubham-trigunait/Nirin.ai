@@ -1,0 +1,80 @@
+import { DEFAULT_TOPICS, COLORS } from './defaults';
+
+type Row = Record<string, any>;
+type Runner = { query(sql: string, params?: unknown[]): Promise<Row[]>; exec(sql: string): Promise<void> };
+
+const SCHEMA = `
+create table if not exists topics (
+  id serial primary key, name text not null unique, description text not null default '',
+  keywords text not null default '', color text not null);
+create table if not exists sources (
+  id serial primary key, kind text not null, value text not null,
+  topic_id int references topics(id) on delete set null, enabled boolean not null default true,
+  last_run timestamptz, last_status text, unique (kind, value));
+create table if not exists items (
+  id serial primary key, platform text not null, url text not null unique, title text not null,
+  excerpt text not null default '', creator text not null, creator_url text, thumb text, embed_id text,
+  format text not null, topic_id int references topics(id) on delete set null,
+  score int not null default 0, reason text not null default '',
+  status text not null default 'published',
+  published_at timestamptz not null, created_at timestamptz not null default now(),
+  refreshed_at timestamptz not null default now());
+create index if not exists items_live on items (status, topic_id, format);
+create table if not exists reactions (
+  item_id int not null references items(id) on delete cascade, visitor text not null,
+  vote int not null default 0, saved boolean not null default false,
+  updated_at timestamptz not null default now(), primary key (item_id, visitor));
+create table if not exists runs (
+  id serial primary key, started_at timestamptz not null default now(), finished_at timestamptz, summary text);
+-- Supabase exposes public tables over its own API. This blocks that path; the app's owner connection is unaffected.
+alter table topics enable row level security;
+alter table sources enable row level security;
+alter table items enable row level security;
+alter table reactions enable row level security;
+alter table runs enable row level security;
+`;
+
+async function connect(): Promise<Runner> {
+  if (process.env.DATABASE_URL) {
+    const postgres = (await import('postgres')).default;
+    // prepare:false keeps this compatible with Supabase and Neon connection poolers.
+    const sql = postgres(process.env.DATABASE_URL, { prepare: false, max: 4, idle_timeout: 20, onnotice: () => {} });
+    return {
+      query: async (text, params = []) => [...(await sql.unsafe(text, params as any[]))],
+      exec: async (text) => { await sql.unsafe(text); },
+    };
+  }
+  if (process.env.VERCEL) throw new Error('DATABASE_URL is not set. Add it in your Vercel project settings, then redeploy.');
+  const { PGlite } = await import('@electric-sql/pglite');
+  const lite = new PGlite(process.env.PGLITE_DIR || './.data');
+  return {
+    query: async (text, params = []) => (await lite.query(text, params as any[])).rows as Row[],
+    exec: async (text) => { await lite.exec(text); },
+  };
+}
+
+async function init(): Promise<Runner> {
+  const db = await connect();
+  const [{ ready }] = await db.query(`select to_regclass('public.runs') is not null as ready`);
+  if (!ready) await db.exec(SCHEMA);
+  const [{ n }] = await db.query('select count(*)::int as n from topics');
+  if (n === 0) {
+    for (const [i, t] of DEFAULT_TOPICS.entries()) {
+      const [row] = await db.query(
+        `insert into topics (name, description, keywords, color) values ($1,$2,$3,$4)
+         on conflict (name) do update set name = excluded.name returning id`,
+        [t.name, t.description, t.keywords, COLORS[i % COLORS.length]]);
+      for (const [kind, value] of t.sources) {
+        await db.query('insert into sources (kind, value, topic_id) values ($1,$2,$3) on conflict do nothing', [kind, value, row.id]);
+      }
+    }
+  }
+  return db;
+}
+
+const store = globalThis as unknown as { __siftDb?: Promise<Runner> };
+
+export async function q<T = Row>(sql: string, params: unknown[] = []): Promise<T[]> {
+  store.__siftDb ??= init().catch((e) => { store.__siftDb = undefined; throw e; });
+  return (await (await store.__siftDb).query(sql, params)) as T[];
+}

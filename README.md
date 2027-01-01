@@ -1,1 +1,50 @@
-# Nirin.ai
+# Sift
+
+A public website that collects useful videos, articles, podcasts and posts once a day, sorts them by topic and type, credits the owner, and links to the original. Visitors scroll, filter, save and vote without an account.
+
+## What each site allows
+
+| Site | Automatic? | How |
+|---|---|---|
+| YouTube | Yes | Searches and channels, free API key |
+| Websites, blogs, newsletters, podcasts | Yes | RSS feeds, no key |
+| Hacker News | Yes | Finds popular articles, no key |
+| Instagram | Named business or creator accounts only | Meta token. No search or "For You" feed |
+| X | Yes, paid | About $0.005 per post read, up to 10 posts per source per day. Check current prices |
+| LinkedIn | No | No API for other people's posts. Paste links on `/manage` |
+
+The app does not scrape logged-in pages. That breaks the sites' terms, and a public site is the easiest kind to get blocked.
+
+## Put it online
+
+You need a computer for about 30 minutes. Steps 1 to 4 are enough to go live.
+
+1. **Code:** create a private GitHub repository and upload this folder.
+2. **Database:** create a free project at supabase.com. Copy the **Transaction pooler** connection string from Connect, and put your database password in it. Tables are created on first use.
+3. **Hosting:** at vercel.com choose Add New, Project, and pick the repository. Before deploying, add these environment variables:
+   - `DATABASE_URL`: the string from step 2
+   - `ADMIN_PASSWORD`: 12 or more characters
+   - `CRON_SECRET`: any long random text
+   - `CONTACT_EMAIL`: shown on the About page for removal requests
+4. **First run:** open `your-site/manage`, sign in and press **Collect now**. Websites and Hacker News work straight away.
+5. **YouTube:** in Google Cloud Console create a project, enable **YouTube Data API v3**, create an API key restricted to that API, and add it as `YOUTUBE_API_KEY`.
+6. **AI tagging:** create a key at platform.claude.com with a spending limit and add it as `ANTHROPIC_API_KEY`. Without it, topics are matched by keyword, which is noticeably cruder.
+7. **Instagram (optional):** you need a business or creator account linked to a Facebook Page, and a Meta developer app with Instagram API with Facebook Login. Add `INSTAGRAM_TOKEN` (ideally a long-lived system user token) and `INSTAGRAM_USER_ID`. A normal token expires after about 60 days.
+8. **X (optional):** buy credits at console.x.com, set a spending limit, and add `X_BEARER_TOKEN`.
+
+Redeploy after changing any variable. Vercel's free plan is for personal, non-commercial use, so move to a paid plan before running ads or charging.
+
+## Run it
+
+Everything is on `/manage`: topics and their descriptions, sources, adding links, hiding items. The daily job runs at 00:17 UTC (`vercel.json`).
+
+## On your own computer
+
+```
+npm install
+npm run sample     # optional invented items, to see the layout
+npm run dev        # http://localhost:3000
+npm test
+```
+
+No database is needed locally. It uses a file in `.data`. Copy `.env.example` to `.env.local` to add keys.

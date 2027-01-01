@@ -1,0 +1,33 @@
+{
+  "name": "sift",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "tsx --test tests/*.test.ts",
+    "collect": "tsx --env-file-if-exists=.env.local scripts/collect.ts",
+    "sample": "tsx --env-file-if-exists=.env.local scripts/sample.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/archivo": "^6.0.2",
+    "fast-xml-parser": "^5.12.2",
+    "next": "^16.5.3",
+    "postgres": "^4.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2"
+  }
+}
