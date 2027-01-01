@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
-import { Connections } from '@/components/Connections';
+import { Connectors as List } from '@/components/Connectors';
 import { Shell } from '@/components/Shell';
 import { ago } from '@/lib/ago';
-import { YouTube } from '@/components/YouTube';
 import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { connection, youtubeReady } from '@/lib/connect';
 import { q } from '@/lib/db';
@@ -23,20 +22,17 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
   // An update that was cut off must not look busy for ever.
   const stuck = yt?.state === 'updating' && Date.now() - +new Date(yt.note) > 10 * 60_000;
   const rows = [
-    { id: 'youtube', name: 'YouTube channels', field: '@channel', on: !!env.YOUTUBE_API_KEY || (!!yt && yt.state !== 'lapsed'), about: 'These shape your feed. Add others you like, or remove any you do not want.', off: 'Connect YouTube above to see your channels here.' },
-    { id: 'instagram', name: 'Instagram', field: '@creator', on: !!env.INSTAGRAM_TOKEN, about: 'Add creators by name. This works for business and creator accounts. Instagram does not let other apps see who you follow.', off: 'You will be able to add creators here.' },
-    { id: 'x', name: 'X (Twitter)', field: '@account', on: !!env.X_BEARER_TOKEN, about: 'Add accounts by name.', off: 'You will be able to add accounts here.' },
-    { id: 'linkedin', name: 'LinkedIn', field: 'Link to a post', on: true, about: 'LinkedIn does not share feeds with other apps. Paste a link to any post and it is saved to your Library.', off: '' },
+    { id: 'youtube', name: 'YouTube', icon: 'play', field: 'Add a @channel', on: !!env.YOUTUBE_API_KEY || (!!yt && yt.state !== 'lapsed'), about: 'Finds new videos and Shorts from channels you follow and like, and for your topics.' },
+    { id: 'instagram', name: 'Instagram', icon: 'camera', field: 'Add a @creator', on: !!env.INSTAGRAM_TOKEN, about: 'Add business or creator accounts. Instagram does not share who you follow.' },
+    { id: 'x', name: 'X', icon: 'at', field: 'Add an @account', on: !!env.X_BEARER_TOKEN, about: 'Add accounts whose posts you want in your feed.' },
+    { id: 'linkedin', name: 'LinkedIn', icon: 'work', field: 'Link to a post', on: true, about: 'Paste a link to a post and it is saved to your Library. LinkedIn does not share feeds.' },
   ];
   return (
     <Shell at="/connectors" name={APP_NAME} tagline={TAGLINE}>
       <main className="page">
         <h1>Connectors</h1>
-        <p>Bring your own accounts, and your feed gets closer to what you care about. Everything still has to be informative and on your topics.</p>
         {note && <p className="notice" role="status">{note}</p>}
-        <YouTube ready={youtubeReady()} state={!yt ? 'none' : stuck ? 'problem' : (yt.state as 'working')} name={yt?.name ?? ''} found={yt?.found ?? 0}
-          channels={follows.filter((f) => f.platform === 'youtube').length} when={yt?.synced_at ? ago(new Date(yt.synced_at).toISOString()) : ''} />
-        <section><h2>Your accounts</h2><Connections rows={rows} follows={follows} /></section>
+        <List rows={rows} follows={follows} yt={{ ready: youtubeReady(), state: !yt ? 'none' : stuck ? 'problem' : (yt.state as 'working'), name: yt?.name ?? '', found: yt?.found ?? 0, when: yt?.synced_at ? ago(new Date(yt.synced_at).toISOString()) : '' }} />
       </main>
     </Shell>
   );
