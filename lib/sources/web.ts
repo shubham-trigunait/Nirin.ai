@@ -36,6 +36,7 @@ export function parseFeed(text: string, base: string): Candidate[] {
       creator: author && author.toLowerCase() !== site.toLowerCase() && !author.includes('@') ? `${author}, ${site}` : site,
       creatorUrl: home, thumb: image ? safeUrl(decode(image)) : null,
       embedId: audio ? safeUrl(decode(audio['@url'] ?? '')) : null, publishedAt: when.toISOString(),
+      body: plain([val(e['content:encoded']), val(e.content), val(e.description), val(e.summary)].sort((a, b) => b.length - a.length)[0]).slice(0, 20_000),
     }];
   });
 }

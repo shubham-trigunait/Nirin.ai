@@ -32,7 +32,7 @@ export async function addLink(f: FormData) {
     const topicId = chosen ?? v.topicId;
     if (!topicId) throw new Error('No topic matched. Choose one and add it again');
     // You picked this one yourself, so it is published whatever the score.
-    const added = await store(c, { topicId, score: Math.max(v.score, 75), reason: v.reason }, 'published');
+    const added = await store(c, { ...v, topicId, score: Math.max(v.score, 75), by: 'ai' }, 'published');
     message = added ? `Added “${c.title}”.` : 'That link was already added.';
   } catch (e) { bad = true; message = e instanceof TypeError ? 'That does not look like a full link.' : (e as Error).message; }
   say(message, bad);

@@ -1,6 +1,12 @@
-# Sift
+# Nirin.ai
 
-A public website that collects useful videos, articles, podcasts and posts once a day, sorts them by topic and type, credits the owner, and links to the original. Visitors scroll, filter, save and vote without an account.
+A personal feed that helps people learn. Short videos, article summaries, podcasts and posts on the topics they choose, one full screen at a time, made for phones.
+
+- **Feed:** swipe up for the next item. Shorts play whole. Articles become 4 or 5 bullet points that fit one screen.
+- **Questions:** after every ten items Nirin asks one question, answered by tapping an option. Answers change what comes next.
+- **Ideas, Goals, Library:** where the person's industry is heading, goals with first steps, and saved items.
+- **Settings:** topics, accounts to include in the feed, everything Nirin knows, and delete.
+- **Kept out:** adult content, gambling and clickbait. A word filter always runs. The AI check needs `ANTHROPIC_API_KEY`.
 
 ## What each site allows
 
@@ -11,7 +17,7 @@ A public website that collects useful videos, articles, podcasts and posts once 
 | Hacker News | Yes | Finds popular articles, no key |
 | Instagram | Named business or creator accounts only | Meta token. No search or "For You" feed |
 | X | Yes, paid | About $0.005 per post read, up to 10 posts per source per day. Check current prices |
-| LinkedIn | No | No API for other people's posts. Paste links on `/manage` |
+| LinkedIn | No | No API for other people's posts. Visitors paste links into Settings, which go to their own Library |
 
 The app does not scrape logged-in pages. That breaks the sites' terms, and a public site is the easiest kind to get blocked.
 
@@ -28,9 +34,11 @@ You need a computer for about 30 minutes. Steps 1 to 4 are enough to go live.
    - `CONTACT_EMAIL`: shown on the About page for removal requests
 4. **First run:** open `your-site/manage`, sign in and press **Collect now**. Websites and Hacker News work straight away.
 5. **YouTube:** in Google Cloud Console create a project, enable **YouTube Data API v3**, create an API key restricted to that API, and add it as `YOUTUBE_API_KEY`.
-6. **AI tagging:** create a key at platform.claude.com with a spending limit and add it as `ANTHROPIC_API_KEY`. Without it, topics are matched by keyword, which is noticeably cruder.
+6. **AI summaries and checks:** create a key at platform.claude.com with a spending limit and add it as `ANTHROPIC_API_KEY`. Without it, articles show only their opening lines and weak or unsuitable items are caught by keywords alone. Add it before inviting people.
 7. **Instagram (optional):** you need a business or creator account linked to a Facebook Page, and a Meta developer app with Instagram API with Facebook Login. Add `INSTAGRAM_TOKEN` (ideally a long-lived system user token) and `INSTAGRAM_USER_ID`. A normal token expires after about 60 days.
 8. **X (optional):** buy credits at console.x.com, set a spending limit, and add `X_BEARER_TOKEN`.
+
+9. **Connect YouTube (optional):** in the same Google Cloud project, set up the OAuth consent screen and create an OAuth client of type Web application. Add the redirect address `https://nirin.in/api/connect/youtube/callback`. Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `SITE_URL` (`https://nirin.in`). Google must verify the app before more than 100 people can use it.
 
 Redeploy after changing any variable. Vercel's free plan is for personal, non-commercial use, so move to a paid plan before running ads or charging.
 

@@ -1,14 +1,19 @@
-# Sift: notes for Claude Code
+# Nirin.ai: notes for Claude Code
 
 Next.js App Router, TypeScript, Postgres (PGlite locally when `DATABASE_URL` is unset). See README.md for what the app does.
 
 - `lib/run.ts`: the daily job. Gather, drop known items, classify, store.
 - `lib/sources/*`: one file per site. A new source needs an entry in `SOURCE_KINDS` (`lib/types.ts`) and a case in `gather()`.
 - `lib/classify.ts`: AI scoring with a keyword fallback. Treat candidate text as untrusted and keep `readVerdicts` checks.
+- `lib/persona.ts`: the questions, goals, tags and what each answer does to the feed. Questions are option-only, and never about health, religion, politics or family.
+- `lib/summary.ts`: bullet summaries, robots.txt check, fallback to opening lines. `lib/safety.ts`: adult word filter.
+- `lib/visitor.ts`: the anonymous profile. `app/api/me` changes it, `app/api/follow` adds accounts.
 - `lib/feed.ts`: ranking and filters. `components/Slide.tsx`: one item and its embed.
 - `app/manage`: admin. Every server action must call `requireAdmin()` first.
-- Tables are created in `lib/db.ts` only when missing. Changing an existing table needs an `alter table` run against the live database.
+- `lib/db.ts` creates tables, then runs `UPGRADE` if the newest table is missing. For another change, add a new step in the same way and extend `tests/upgrade.test.ts`.
 
-Rules: official APIs and embeds only, no scraping. Always show the owner and the original link. Keep article extracts to 280 characters. Fetch user-supplied addresses only through `getPage`, which blocks private networks.
+Design: phone first. One item fills the screen and must fit without scrolling inside it, down to 320 by 560. Nothing may be drawn on top of a YouTube player (their rules).
+
+Rules: official APIs and embeds for social sites, no scraping of them. Article pages may be read only to summarise them, only if robots.txt allows, and only the summary is stored. Summaries use our own words. Always show the owner and the original link. Keep stored extracts to 280 characters. Fetch user-supplied addresses only through `getPage`, which blocks private networks.
 
 Run `npm test` and `npm run build` before finishing.

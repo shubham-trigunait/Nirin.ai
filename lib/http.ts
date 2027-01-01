@@ -32,7 +32,7 @@ export async function getPage(start: string): Promise<{ text: string; url: strin
     if (ips.some(isPrivateIp)) throw new Error('That address is not public');
     const res = await fetch(url, {
       redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15_000),
-      headers: { 'user-agent': 'SiftBot/1.0 (feed reader)', accept: 'application/rss+xml, application/atom+xml, text/html, */*;q=0.8' },
+      headers: { 'user-agent': 'NirinBot/1.0 (+https://nirin.in/about)', accept: 'application/rss+xml, application/atom+xml, text/html, */*;q=0.8' },
     });
     const next = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && next) { url = new URL(next, url).toString(); continue; }

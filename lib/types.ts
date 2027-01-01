@@ -33,9 +33,14 @@ export type Candidate = {
   embedId: string | null;
   format: Format; publishedAt: string;
   sourceTopicId?: number | null;
+  /** Full text from the feed or video description, used for the summary and then dropped. */
+  body?: string;
+  /** Set when the platform itself marks the item as adult. */
+  adult?: boolean;
 };
 export type FeedItem = {
   id: number; platform: Platform; url: string; title: string; excerpt: string; creator: string;
   creator_url: string | null; thumb: string | null; embed_id: string | null; format: Format; reason: string;
-  published_at: string; topic: string; color: string; vote: number; saved: boolean;
+  bullets: string[]; summarised: boolean;
+  published_at: string; topic: string | null; color: string | null; vote: number; saved: boolean;
 };

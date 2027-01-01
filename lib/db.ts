@@ -34,6 +34,28 @@ alter table reactions enable row level security;
 alter table runs enable row level security;
 `;
 
+/** Safe to run more than once. Runs by itself the first time a newer version of the app connects. */
+const UPGRADE = `
+select pg_advisory_xact_lock(7341);
+alter table items add column if not exists tags text not null default '';
+alter table items add column if not exists bullets text;
+alter table items add column if not exists summary_by text;
+alter table items add column if not exists judged_by text not null default 'keywords';
+create table if not exists follows (
+  visitor text not null, platform text not null, handle text not null, label text not null, url text not null,
+  via text not null default 'added', last_run timestamptz, created_at timestamptz not null default now(),
+  primary key (visitor, platform, handle));
+create table if not exists views (
+  visitor text not null, item_id int not null references items(id) on delete cascade,
+  at timestamptz not null default now(), primary key (visitor, item_id));
+create table if not exists profiles (
+  visitor text primary key, topics text not null default '[]', answers text not null default '{}',
+  goals text not null default '{}', created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+alter table follows enable row level security;
+alter table views enable row level security;
+alter table profiles enable row level security;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -57,6 +79,8 @@ async function init(): Promise<Runner> {
   const db = await connect();
   const [{ ready }] = await db.query(`select to_regclass('public.runs') is not null as ready`);
   if (!ready) await db.exec(SCHEMA);
+  const [{ current }] = await db.query(`select to_regclass('public.profiles') is not null as current`);
+  if (!current) await db.exec(UPGRADE);
   const [{ n }] = await db.query('select count(*)::int as n from topics');
   if (n === 0) {
     for (const [i, t] of DEFAULT_TOPICS.entries()) {

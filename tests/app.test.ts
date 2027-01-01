@@ -48,8 +48,11 @@ const topics = [{ id: 1, name: 'AI', description: '', keywords: 'ai, llm', color
 test('sorting into topics', () => {
   assert.equal(byKeywords(cand({ title: 'Container port report' }), topics).topicId, 2);
   assert.equal(byKeywords(cand({ title: 'He said maintain' }), topics).topicId, null, 'no match inside other words');
-  const v = readVerdicts('Here: [{"i":0,"topic":2,"score":130,"reason":"x"},{"i":9,"topic":1,"score":5},{"i":1,"topic":77,"score":90}]', [cand({}), cand({})], topics);
-  assert.deepEqual(v.get(0), { topicId: 2, score: 100, reason: 'x' }); assert.equal(v.size, 2); assert.equal(v.get(1)!.score, 0);
+  const v = readVerdicts('Here: [{"i":0,"topic":2,"score":130,"reason":"x","safe":true,"tags":["shipping","bogus"]},{"i":9,"topic":1,"score":5},{"i":1,"topic":77,"score":90,"safe":true}]', [cand({}), cand({})], topics);
+  assert.deepEqual(v.get(0), { topicId: 2, score: 100, reason: 'x', tags: ' shipping ', by: 'ai' }); assert.equal(v.size, 2); assert.equal(v.get(1)!.score, 0);
+  assert.equal(readVerdicts('[{"i":0,"topic":2,"score":90}]', [cand({})], topics).get(0)!.score, 0, 'not marked safe means not shown');
+  assert.equal(readVerdicts('[{"i":0,"topic":2,"score":90,"safe":true}]', [cand({ title: 'NSFW port clip' })], topics).get(0)!.score, 0);
+  assert.equal(byKeywords(cand({ title: 'Sexy container port' }), topics).score, 0); assert.equal(byKeywords(cand({ title: 'Container port in Essex' }), topics).topicId, 2);
 });
 
 test('a full collection with every source, mocked', async () => {
@@ -58,7 +61,7 @@ test('a full collection with every source, mocked', async () => {
   await q('delete from sources');
   const ids = (await q<{ id: number }>('select id from topics order by id')).map((t) => t.id);
   for (const [k, v] of [['yt_shorts', 'pm'], ['yt_channel', '@a'], ['ig_creator', 'maker'], ['x_account', '@dev'], ['feed', 'https://1.1.1.1/feed'], ['hn_search', 'ai'], ['feed', 'http://127.0.0.1/']]) await q('insert into sources (kind,value,topic_id) values ($1,$2,$3)', [k, v, ids[0]]);
-  const seen: string[] = []; let claudeCalls = 0;
+  const seen: string[] = []; let claudeCalls = 0, summaryCalls = 0;
   const vid = (id: string, d: string) => ({ id, snippet: { title: `V ${id}`, description: 'd', channelTitle: 'Chan', channelId: 'UC1', publishedAt: now, liveBroadcastContent: 'none', thumbnails: {} }, contentDetails: { duration: d }, status: { embeddable: true } });
   globalThis.fetch = (async (input: any, init: any) => {
     const u = String(input); seen.push(u);
@@ -74,23 +77,58 @@ test('a full collection with every source, mocked', async () => {
     if (u.includes('api.anthropic.com')) {
       claudeCalls++;
       const list = JSON.parse(JSON.parse(init.body).messages[0].content);
-      return ok({ content: [{ type: 'text', text: JSON.stringify(list.map((c: any) => ({ i: c.i, topic: ids[1], score: c.title === 'Low quality' ? 10 : 80, reason: 'r' }))) }] });
+      if (!Array.isArray(list)) { claudeCalls--; summaryCalls++; return ok({ content: [{ type: 'text', text: '["Point one is here.","Point two is here."]' }] }); }
+      return ok({ content: [{ type: 'text', text: JSON.stringify(list.map((c: any) => ({ i: c.i, topic: ids[1], score: c.title === 'Low quality' ? 10 : 80, reason: 'r', safe: true, tags: ['ai'] }))) }] });
     }
+    if (u === 'https://art.test/robots.txt') return ok('User-agent: *\nDisallow: /private');
     throw new Error(`unexpected ${u}`);
   }) as any;
   assert.equal(await collect(), 'Added 5 of 6 new items. 1 sources failed.');
-  const feed = await getFeed({}, '');
+  const none = { started: true, topics: [] as number[], answers: {} as Record<string, string>, goals: {} };
+  const get = (filters = {}, visitor = '', p = {}) => getFeed({ visitor, filters, profile: { ...none, ...p } });
+  const feed = await get();
   assert.deepEqual(feed.map((f) => f.platform).sort(), ['instagram', 'web', 'x', 'youtube', 'youtube']);
   assert.ok(feed.every((f) => f.creator && f.url.startsWith('https://')));
   assert.equal(feed.find((f) => f.platform === 'web')!.creator, 'art.test', 'credits the publisher, not the person who posted the link');
   assert.ok(!seen.some((u) => u.includes('127.0.0.1')), 'private addresses are never fetched');
-  assert.equal((await getFeed({ format: 'short' }, '')).length, 2);
-  assert.equal((await getFeed({ topic: String(ids[0]) }, '')).length, 0);
+  assert.equal((await get({ format: 'short' })).length, 2);
+  assert.equal((await get({}, '', { topics: [ids[0]] })).length, 0);
   assert.equal(await collect(), 'Added 0 of 0 new items. 1 sources failed.'); assert.equal(claudeCalls, 1, 'known items are not judged twice');
 
   await q('insert into reactions (item_id, visitor, saved) values ($1,$2,true)', [feed[0].id, 'me']);
-  assert.equal((await getFeed({ saved: '1' }, 'me')).length, 1); assert.equal((await getFeed({ saved: '1' }, 'you')).length, 0);
+  assert.equal((await get({ saved: '1' }, 'me')).length, 1); assert.equal((await get({ saved: '1' }, 'you')).length, 0);
   await q(`update items set refreshed_at = now() - interval '25 days', embed_id = 'ccccccccccc' where embed_id = 'bbbbbbbbbbb'`);
   await collect();
-  assert.equal((await getFeed({ format: 'video' }, '')).length, 0, 'deleted YouTube videos are removed');
+  assert.equal((await get({ format: 'video' })).length, 0, 'deleted YouTube videos are removed');
+});
+
+test('summaries, robots and questions', async () => {
+  const { articleText, introBullets, readBullets, robotsAllow } = await import('../lib/summary');
+  assert.equal(articleText('<nav><p>Menu menu menu menu menu menu menu</p></nav><article><p>This is the first real paragraph of text.</p><script>x</script></article>'), 'This is the first real paragraph of text.');
+  assert.deepEqual(readBullets('Sure: ["- One useful point", 4, "x"]'), ['One useful point']);
+  assert.equal(introBullets('Rates rose 3.5 per cent this week. Carriers expect more. Ok.').length, 2);
+  const r = 'User-agent: *\nDisallow: /a\nAllow: /a/ok\n\nUser-agent: GPTBot\nDisallow: /';
+  assert.ok(!robotsAllow(r, '/a/x')); assert.ok(robotsAllow(r, '/a/ok/1')); assert.ok(robotsAllow(r, '/b')); assert.ok(!robotsAllow('User-agent: NirinBot\nDisallow: /', '/b')); assert.ok(robotsAllow('', '/'));
+  const { QUESTIONS, TAGS, GOALS, weights, tuned } = await import('../lib/persona');
+  for (const q of QUESTIONS) { assert.ok(q.options.length >= 3 && q.options.length <= 10); for (const o of q.options) for (const k of Object.keys(o.w)) assert.ok(k in TAGS || /^f:(short|video|article|podcast)$/.test(k), k); }
+  for (const g of GOALS) for (const t of g.tags) assert.ok(t in TAGS);
+  assert.equal(weights({ industry: 'shipping', aiuse: 'no' }, ['ai']).ai, -18); assert.match(tuned({ industry: 'shipping' }, []), /shipping/i);
+});
+
+test('answers, topics, follows and history change the feed', async () => {
+  const { q } = await import('../lib/db'); const { getFeed } = await import('../lib/feed'); const { change, save, profile } = await import('../lib/visitor');
+  await q('delete from items'); const [t1, t2] = (await q<{ id: number }>('select id from topics order by id')).map((t) => t.id);
+  const add = (n: string, topic: number, tags: string, creator = n) => q(`insert into items (platform,url,title,creator,creator_url,format,topic_id,score,tags,published_at) values ('web',$1,$2,$3,$4,'article',$5,70,$6,now())`, [`https://z.test/${n}`, n, creator, `https://z.test/@${creator}`, topic, tags]);
+  await add('ship', t1, ' shipping '); await add('code', t2, ' engineering '); await add('plain', t1, '');
+  const p = { started: true, topics: [] as number[], answers: {} as Record<string, string>, goals: {} as Record<string, number[]> };
+  const order = async (x = p, v = 'v1') => (await getFeed({ visitor: v, profile: x })).map((i) => i.title);
+  assert.equal(change(p, { question: 'role', answer: 'engineering' }, [t1, t2]), null); assert.equal((await order())[0], 'code');
+  assert.equal(change(p, { question: 'role', answer: null }, [t1, t2]), null); change(p, { question: 'industry', answer: 'shipping' }, [t1, t2]); assert.equal((await order())[0], 'ship');
+  assert.ok(change(p, { question: 'role', answer: 'typed by hand' }, [t1, t2])); assert.ok(change(p, { topics: [] }, [t1, t2])); assert.ok(change(p, { goal: 'nope' }, [t1]));
+  change(p, { topics: [t2] }, [t1, t2, 99]); assert.deepEqual(await order(), ['code'], 'only chosen topics');
+  await save('v1', p); assert.deepEqual((await profile('v1')).topics, [t2]);
+  p.topics = []; await q(`insert into follows (visitor,platform,handle,label,url) values ('v1','x','plain','p','https://z.test/@plain')`); assert.equal((await order())[0], 'plain', 'people you follow come first');
+  await q(`insert into views (visitor,item_id,at) select 'v1', id, now() - interval '1 hour' from items where title='plain'`); assert.equal((await order()).at(-1), 'plain', 'already seen goes last');
+  assert.equal((await getFeed({ visitor: 'v1', profile: p, exclude: (await q<{ id: number }>('select id from items')).map((i) => i.id) })).length, 0);
+  await q(`update items set status='private' where title='code'`); assert.ok(!(await order()).includes('code'));
 });

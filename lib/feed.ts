@@ -1,35 +1,53 @@
 import { q } from './db';
+import { weights } from './persona';
+import { introBullets } from './summary';
 import { FORMATS, PLATFORMS, type FeedItem } from './types';
+import type { Profile } from './visitor';
 
 export const PAGE = 10;
-export type Filters = { topic?: string; format?: string; from?: string; saved?: string };
+export type Filters = { format?: string; from?: string; saved?: string };
 
-export function cleanFilters(f: Record<string, string | string[] | undefined>): Filters {
-  const s = (k: string) => (typeof f[k] === 'string' ? (f[k] as string) : undefined);
+export function cleanFilters(f: Record<string, unknown>): Filters {
+  const s = (k: string) => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const out: Filters = {};
-  if (/^\d{1,8}$/.test(s('topic') ?? '')) out.topic = s('topic');
-  if (Object.hasOwn(FORMATS, s('format') ?? '')) out.format = s('format');
-  if (Object.hasOwn(PLATFORMS, s('from') ?? '')) out.from = s('from');
+  if (Object.hasOwn(FORMATS, s('format'))) out.format = s('format');
+  if (Object.hasOwn(PLATFORMS, s('from'))) out.from = s('from');
   if (s('saved') === '1') out.saved = '1';
   return out;
 }
 
-/** Order: usefulness plus votes, minus age, with repeats from one creator pushed down. */
-export async function getFeed(f: Filters, visitor: string, offset = 0): Promise<FeedItem[]> {
+type Ask = { visitor: string; profile: Profile; filters?: Filters; exclude?: number[]; only?: number; tags?: string[]; limit?: number; since?: string };
+
+/**
+ * Order: usefulness, votes, what the person told us and who they follow, minus age and what they have already seen.
+ * Only topics they chose are included. Repeats from one creator are pushed down.
+ */
+export async function getFeed({ visitor, profile, filters = {}, exclude = [], only, tags, limit = PAGE, since }: Ask): Promise<FeedItem[]> {
   const rows = await q<any>(
     `with live as (
-       select i.*, t.name as topic, t.color,
-         coalesce(me.vote, 0) as vote, coalesce(me.saved, false) as saved, me.updated_at as touched,
+       select i.*, t.name as topic, t.color, coalesce(me.vote, 0) as vote, coalesce(me.saved, false) as saved, me.updated_at as touched,
          i.score + greatest(-30, least(25, 4 * coalesce((select sum(vote) from reactions r where r.item_id = i.id), 0)))
+           + greatest(-40, least(45, coalesce((select sum(w.value::int) from jsonb_each_text($5::text::jsonb) w
+               where position(' ' || w.key || ' ' in i.tags || ' f:' || i.format || ' ') > 0), 0)))
+           + case when exists (select 1 from follows f where f.visitor = $1 and lower(rtrim(f.url, '/')) = lower(rtrim(coalesce(i.creator_url, ''), '/'))) then 25 else 0 end
+           - case when exists (select 1 from views v where v.visitor = $1 and v.item_id = i.id and v.at < $6::timestamptz) then 70 else 0 end
+           - case when me.vote = -1 then 200 else 0 end
            - 1.5 * extract(epoch from now() - i.published_at) / 86400 as heat
-       from items i join topics t on t.id = i.topic_id
+       from items i left join topics t on t.id = i.topic_id
        left join reactions me on me.item_id = i.id and me.visitor = $1
-       where i.status = 'published' and ($2::int is null or i.topic_id = $2::int)
-         and ($3::text is null or i.format = $3::text) and ($4::text is null or i.platform = $4::text)
-         and ($5::boolean is false or me.saved)
+       where (case when $4::boolean then me.saved and i.status in ('published', 'private') else i.status = 'published' and t.id is not null end)
+         and ($2::text is null or i.format = $2::text) and ($3::text is null or i.platform = $3::text)
+         and ($4::boolean or $8::int is not null or $7::text = '[]' or i.topic_id in (select value::int from jsonb_array_elements_text($7::text::jsonb)))
+         and ($8::int is null or i.id = $8::int)
+         and i.id not in (select value::int from jsonb_array_elements_text($9::text::jsonb))
+         and ($10::text = '[]' or exists (select 1 from jsonb_array_elements_text($10::text::jsonb) x where position(' ' || x.value || ' ' in i.tags) > 0))
      ), spread as (select *, heat - 9 * (row_number() over (partition by creator order by heat desc, id) - 1) as place from live)
-     select id, platform, url, title, excerpt, creator, creator_url, thumb, embed_id, format, reason, published_at, topic, color, vote, saved
-     from spread order by case when $5::boolean then extract(epoch from touched) end desc nulls last, place desc, id desc limit ${PAGE} offset $6::int`,
-    [visitor, f.topic ? Number(f.topic) : null, f.format ?? null, f.from ?? null, f.saved === '1', offset]);
-  return rows.map((r) => ({ ...r, published_at: new Date(r.published_at).toISOString() }));
+     select id, platform, url, title, excerpt, creator, creator_url, thumb, embed_id, format, reason, bullets, published_at, topic, color, vote, saved
+     from spread order by case when $4::boolean then extract(epoch from touched) end desc nulls last, place desc, id desc limit ${Math.min(60, limit)}`,
+    [visitor, filters.format ?? null, filters.from ?? null, filters.saved === '1', JSON.stringify(weights(profile.answers, Object.keys(profile.goals))),
+      since ?? new Date().toISOString(), JSON.stringify(profile.topics), only ?? null, JSON.stringify(exclude), JSON.stringify(tags ?? [])]);
+  return rows.map((r) => {
+    const bullets = r.bullets ? JSON.parse(r.bullets) : null;
+    return { ...r, bullets: bullets ?? introBullets(r.excerpt), summarised: !!bullets, published_at: new Date(r.published_at).toISOString() };
+  });
 }

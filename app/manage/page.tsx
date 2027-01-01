@@ -12,10 +12,11 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 const KEYS = [
-  ['ANTHROPIC_API_KEY', 'AI tagging and scoring', 'keywords are used instead'],
+  ['ANTHROPIC_API_KEY', 'AI summaries and quality check', 'articles show only their opening lines and weak items get through'],
   ['YOUTUBE_API_KEY', 'YouTube', 'YouTube sources are skipped'],
   ['INSTAGRAM_TOKEN', 'Instagram creators', 'add reels by link below'],
   ['X_BEARER_TOKEN', 'X (paid per post read)', 'add posts by link below'],
+  ['GOOGLE_CLIENT_ID', 'Sign in with YouTube', 'people add channels by name'],
 ] as const;
 
 export default async function Manage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {

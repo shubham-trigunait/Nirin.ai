@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/hanken-grotesk/wght.css';
 import './globals.css';
 import { APP_NAME } from '@/lib/brand';
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s | ${APP_NAME}` },
-  description: 'Useful videos, articles and posts from across the web, sorted by topic, with a link back to whoever made them.',
+  description: 'A feed that helps you learn: short videos, article summaries and posts on the topics you choose.',
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#ffffff' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#ffffff', interactiveWidget: 'resizes-content' };
 
 export default function Root({ children }: { children: React.ReactNode }) {
   return <html lang="en"><body>{children}</body></html>;

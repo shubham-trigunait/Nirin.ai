@@ -1,9 +1,13 @@
-import type { NextRequest } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { cleanFilters, getFeed } from '@/lib/feed';
+import { COOKIE, profile, valid } from '@/lib/visitor';
 
-export async function GET(req: NextRequest) {
-  const p = Object.fromEntries(req.nextUrl.searchParams);
-  const offset = Math.min(5000, Math.max(0, parseInt(p.offset ?? '0', 10) || 0));
-  const items = await getFeed(cleanFilters(p), req.cookies.get('sift_visitor')?.value ?? '', offset);
-  return Response.json(items, { headers: { 'cache-control': 'private, no-store' } });
+/** The app sends the IDs it already holds, so nothing repeats even when answers or votes change the order. */
+export async function POST(req: NextRequest) {
+  const b = await req.json().catch(() => ({}));
+  const visitor = valid(req.cookies.get(COOKIE)?.value);
+  const exclude = (Array.isArray(b.have) ? b.have : []).filter((n: unknown) => Number.isInteger(n)).slice(-1000);
+  const since = new Date(b.since);
+  const items = await getFeed({ visitor, profile: await profile(visitor), filters: cleanFilters(b.filters ?? {}), exclude, since: isNaN(+since) ? undefined : since.toISOString() });
+  return NextResponse.json(items, { headers: { 'cache-control': 'private, no-store' } });
 }

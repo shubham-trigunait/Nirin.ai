@@ -1,50 +1,70 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FeedItem } from '@/lib/types';
+import type { Question } from '@/lib/persona';
+import { send } from '@/lib/send';
+import { FORMATS, PLATFORMS, type FeedItem } from '@/lib/types';
+import { Ask } from './Ask';
+import { Icon } from './Icons';
+import { Shell } from './Shell';
 import { Slide } from './Slide';
 
-export function Feed({ initial, query, page, saved, filtered }: { initial: FeedItem[]; query: string; page: number; saved: boolean; filtered: boolean }) {
-  const [items, setItems] = useState(initial);
-  const [active, setActive] = useState(0);
-  const [more, setMore] = useState(initial.length === page);
-  const [failed, setFailed] = useState(false);
-  const offset = useRef(initial.length);
-  const busy = useRef(false);
-  const box = useRef<HTMLElement>(null);
+const EVERY = 10;
+type Filters = { format?: string; from?: string };
+type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number };
 
-  const load = useCallback(async () => {
-    if (busy.current) return;
+export function Feed({ initial, questions, page, since, name, status: first }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; name: string; status: string }) {
+  const [items, setItems] = useState(initial);
+  const [status, setStatus] = useState(first);
+  const [filters, setFilters] = useState<Filters>({});
+  const [active, setActive] = useState(0);
+  const [more, setMore] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [answered, setAnswered] = useState<Record<number, string>>({});
+  const [sheet, setSheet] = useState(false);
+  const busy = useRef(false), box = useRef<HTMLElement>(null), seen = useRef(new Set<number>()), turn = useRef(0);
+
+  // After every tenth item comes one question, until there are none left to ask.
+  const entries: Entry[] = [];
+  items.forEach((item, i) => {
+    entries.push({ kind: 'item', item });
+    const slot = (i + 1) / EVERY - 1;
+    if (Number.isInteger(slot) && questions[slot]) entries.push({ kind: 'ask', q: questions[slot], slot });
+  });
+
+  const load = useCallback(async (have: FeedItem[], f: Filters, fresh = false) => {
+    if (busy.current && !fresh) return;
+    const mine = ++turn.current;
     busy.current = true; setFailed(false);
     try {
-      const res = await fetch(`/api/feed?${query}${query ? '&' : ''}offset=${offset.current}`);
-      if (!res.ok) throw new Error();
-      const next: FeedItem[] = await res.json();
-      offset.current += next.length;
-      setItems((old) => { const seen = new Set(old.map((i) => i.id)); return [...old, ...next.filter((i) => !seen.has(i.id))]; });
-      setMore(next.length === page);
-    } catch { setFailed(true); } finally { busy.current = false; }
-  }, [query, page]);
+      const next: FeedItem[] = await send('/api/feed', { have: have.map((i) => i.id), filters: f, since });
+      if (mine !== turn.current) return;
+      setItems([...have, ...next]); setMore(next.length === page);
+    } catch { if (mine === turn.current) setFailed(true); } finally { if (mine === turn.current) busy.current = false; }
+  }, [page, since]);
 
-  // The slide that fills most of the screen is the active one, and the only one that plays.
   useEffect(() => {
-    const seen = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.n));
-    }, { root: box.current, threshold: 0.6 });
-    box.current?.querySelectorAll('[data-n]').forEach((el) => seen.observe(el));
-    return () => seen.disconnect();
-  }, [items.length]);
+    const watch = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.n)); }, { root: box.current, threshold: 0.6 });
+    box.current?.querySelectorAll('[data-n]').forEach((el) => watch.observe(el));
+    return () => watch.disconnect();
+  }, [entries.length]);
 
-  useEffect(() => { if (more && !failed && active >= items.length - 4) load(); }, [active, items.length, more, failed, load]);
+  const now = entries[active];
+  useEffect(() => { if (more && !failed && active >= entries.length - 4) load(items, filters); }, [active, entries.length, more, failed, load, items, filters]);
+  useEffect(() => {
+    if (now?.kind !== 'item' || seen.current.has(now.item.id)) return;
+    const id = now.item.id;
+    const t = setTimeout(() => { seen.current.add(id); send('/api/seen', { ids: [id] }).catch(() => {}); }, 1500);
+    return () => clearTimeout(t);
+  }, [now]);
 
   const go = useCallback((by: number) => {
-    const el = box.current?.querySelector(`[data-n="${active + by}"]`);
-    el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    box.current?.querySelector(`[data-n="${active + by}"]`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [active]);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest('input, select, textarea, dialog') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); go(1); }
       if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); go(-1); }
     };
@@ -52,20 +72,48 @@ export function Feed({ initial, query, page, saved, filtered }: { initial: FeedI
     return () => removeEventListener('keydown', onKey);
   }, [go]);
 
-  if (!items.length) {
-    return (
-      <main className="empty">
-        <h1>{saved ? 'Nothing saved yet' : filtered ? 'Nothing here for these filters' : 'The first collection has not run yet'}</h1>
-        <p>{saved ? 'Press Save on anything you want to come back to. It stays on this device.'
-          : filtered ? 'Try another type or site.' : 'New content is collected once a day. The site owner can start it now from the manage page.'}</p>
-        <Link className="solid" href={saved || filtered ? '/' : '/manage'}>{saved || filtered ? 'Show everything' : 'Go to manage'}</Link>
-      </main>
-    );
-  }
+  // An answer changes what comes next, so everything after the question is chosen again.
+  const learned = (slot: number, label: string, now: string) => {
+    setStatus(now);
+    setAnswered((a) => ({ ...a, [slot]: label }));
+    load(items.slice(0, (slot + 1) * EVERY), filters, true);
+  };
+  const choose = (f: Filters) => { setFilters(f); setItems([]); setActive(0); setMore(true); setSheet(false); box.current?.scrollTo(0, 0); load([], f, true); };
+  const filtered = !!(filters.format || filters.from);
+  const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
+
   return (
-    <main className="feed" ref={box} tabIndex={-1}>
-      {items.map((item, n) => <Slide key={item.id} item={item} n={n} active={n === active} near={Math.abs(n - active) < 3} go={go} last={n === items.length - 1 && !more} />)}
-      {failed && <p className="retry">More items did not load. <button onClick={load}>Try again</button></p>}
-    </main>
+    <Shell at="/" name={name} status={status} dark={dark} right={<button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
+      <main className="feed" ref={box} tabIndex={-1}>
+        {entries.map((e, n) => e.kind === 'item'
+          ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} muted={muted} setMuted={setMuted} go={go} last={n === entries.length - 1 && !more} />
+          : (
+            <section key={`q${e.q.id}`} className="slide asking" data-n={n} aria-label="A question from Nirin">
+              {answered[e.slot]
+                ? <div className="ask"><h2>{answered[e.slot] === '-' ? 'No problem.' : 'Got it.'}</h2><p>{answered[e.slot] === '-' ? 'I will ask something else later.' : `“${answered[e.slot]}” now shapes what comes next. You can change it in Settings.`}</p><button className="solid" onClick={() => go(1)}>Keep going</button></div>
+                : <Ask q={e.q} onDone={(l, s) => learned(e.slot, l, s)} onSkip={() => { setAnswered((a) => ({ ...a, [e.slot]: '-' })); go(1); }} />}
+            </section>
+          ))}
+        {!entries.length && !failed && (more ? <p className="wait" role="status">Finding things for you</p> : (
+          <div className="blank"><h2>{filtered ? 'Nothing matches that filter' : 'Nothing new on your topics yet'}</h2><p>{filtered ? 'Try another type or site.' : 'New items arrive every day. You can also add topics in Settings.'}</p>
+            {filtered ? <button className="solid" onClick={() => choose({})}>Show everything</button> : <Link className="solid" href="/settings">Open settings</Link>}</div>))}
+        {failed && <div className="blank"><p>More items did not load.</p><button className="solid" onClick={() => load(items, filters, true)}>Try again</button></div>}
+      </main>
+      <div className="steps"><button onClick={() => go(-1)} disabled={active === 0} aria-label="Previous"><Icon name="prev" /></button><button onClick={() => go(1)} disabled={active >= entries.length - 1} aria-label="Next"><Icon name="next" /></button></div>
+      {sheet && <FilterSheet now={filters} onPick={choose} onClose={() => setSheet(false)} />}
+    </Shell>
+  );
+}
+
+function FilterSheet({ now, onPick, onClose }: { now: Filters; onPick: (f: Filters) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  const group = (key: 'format' | 'from', all: string, map: Record<string, string>) => (
+    <div className="chips">{[['', all], ...Object.entries(map)].map(([k, v]) => <button key={k} aria-pressed={(now[key] ?? '') === k} onClick={() => onPick({ ...now, [key]: k || undefined })}>{v}</button>)}</div>
+  );
+  return (
+    <dialog ref={ref} className="sheet" aria-label="Filter" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+      <div><h2>Type</h2>{group('format', 'All types', FORMATS)}<h2>From</h2>{group('from', 'Everywhere', PLATFORMS)}</div>
+    </dialog>
   );
 }

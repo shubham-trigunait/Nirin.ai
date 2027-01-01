@@ -19,6 +19,7 @@ export async function videosById(ids: string[]): Promise<Candidate[]> {
     for (const v of data.items ?? []) {
       const len = seconds(v.contentDetails?.duration);
       if (!len || v.status?.embeddable === false || v.snippet.liveBroadcastContent !== 'none') continue;
+      if (v.contentDetails?.contentRating?.ytRating === 'ytAgeRestricted') continue;
       const short = len <= 180;
       const t = v.snippet.thumbnails ?? {};
       out.push({
@@ -27,6 +28,7 @@ export async function videosById(ids: string[]): Promise<Candidate[]> {
         title: decode(v.snippet.title), excerpt: clip((v.snippet.description ?? '').replace(/\s+/g, ' ').trim(), 280),
         creator: decode(v.snippet.channelTitle), creatorUrl: `https://www.youtube.com/channel/${v.snippet.channelId}`,
         thumb: (t.maxres ?? t.standard ?? t.high ?? t.medium)?.url ?? null, publishedAt: v.snippet.publishedAt,
+        body: (v.snippet.description ?? '').slice(0, 6000),
       });
     }
   }
@@ -43,9 +45,16 @@ export async function search(query: string, duration: 'short' | 'medium'): Promi
   return duration === 'short' ? found.filter((v) => v.format === 'short') : found;
 }
 
+const who = (value: string): Record<string, string> => (/^UC[\w-]{22}$/.test(value) ? { id: value } : { forHandle: value.replace(/^@?/, '@') });
+
+export async function findChannel(value: string): Promise<{ id: string; title: string }> {
+  const ch = await call('channels', { part: 'snippet', ...who(value) });
+  if (!ch.items?.[0]) throw new Error('No channel found with that name. Check the @handle on its YouTube page');
+  return { id: ch.items[0].id, title: decode(ch.items[0].snippet.title) };
+}
+
 export async function channel(value: string): Promise<Candidate[]> {
-  const who: Record<string, string> = /^UC[\w-]{22}$/.test(value) ? { id: value } : { forHandle: value.replace(/^@?/, '@') };
-  const ch = await call('channels', { part: 'contentDetails', ...who });
+  const ch = await call('channels', { part: 'contentDetails', ...who(value) });
   const uploads = ch.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
   if (!uploads) throw new Error('No channel found with that handle or ID');
   const list = await call('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: '15' });
