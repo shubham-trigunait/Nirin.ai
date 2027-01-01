@@ -12,11 +12,13 @@ test('upgrades a database from the first version without losing anything', { ski
   const old = execFileSync('git', ['show', '37a5914:lib/db.ts'], { encoding: 'utf8' });
   const db = new PGlite(dir);
   await db.exec(/const SCHEMA = `([\s\S]*?)`;/.exec(old)![1]);
-  await db.exec(`insert into topics (name, color) values ('Ports', '#fff'); insert into items (platform,url,title,excerpt,creator,format,topic_id,score,published_at) values ('web','https://a.test/1','Kept','First sentence that is long enough. Second one that is long enough.','c','article',1,70,now()); insert into reactions values (1,'v',1,true);`);
+  await db.exec(`insert into topics (name, color) values ('Ports', '#57BFA3'), ('Mine', '#123456'); insert into items (platform,url,title,excerpt,creator,format,topic_id,score,published_at) values ('web','https://a.test/1','Kept','First sentence that is long enough. Second one that is long enough.','c','article',1,70,now()); insert into reactions values (1,'v',1,true);`);
   await db.close();
   process.env.PGLITE_DIR = dir;
   const { getFeed } = await import('../lib/feed');
   const profile = { started: true, topics: [], answers: {}, goals: {} };
   const [a] = await getFeed({ visitor: 'v', profile });
   assert.equal(a.title, 'Kept'); assert.ok(a.saved); assert.equal(a.bullets.length, 2); assert.equal(a.summarised, false);
+  const { q } = await import('../lib/db');
+  assert.deepEqual((await q('select color from topics order by id')).map((t) => t.color), ['#F5D9A6', '#123456'], 'old palette is swapped, custom colours are kept');
 });

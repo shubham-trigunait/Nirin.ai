@@ -41,6 +41,7 @@ alter table items add column if not exists tags text not null default '';
 alter table items add column if not exists bullets text;
 alter table items add column if not exists summary_by text;
 alter table items add column if not exists judged_by text not null default 'keywords';
+update topics set color = case color when '#F5B324' then '#F7B9CD' when '#86B6F4' then '#C9B3F2' when '#57BFA3' then '#F5D9A6' when '#F594A6' then '#EBA9D0' when '#B9A0F5' then '#B3A4EC' when '#F28C52' then '#F6C3A9' when '#A9C65B' then '#DDBFEA' when '#7CC8D8' then '#EFD0B8' else color end;
 create table if not exists follows (
   visitor text not null, platform text not null, handle text not null, label text not null, url text not null,
   via text not null default 'added', last_run timestamptz, created_at timestamptz not null default now(),

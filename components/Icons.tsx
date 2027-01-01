@@ -15,8 +15,8 @@ export function Icon({ name, fill, flip }: { name: keyof typeof P | string; fill
 export function Drop({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" className="drop">
-      <path d="M20 2C14 11 6 17 6 25a14 14 0 0028 0C34 17 26 11 20 2z" fill="#16A39A" />
-      <circle cx="15" cy="25" r="2.300" fill="#fff" /><circle cx="25" cy="25" r="2.300" fill="#fff" />
+      <path d="M20 2C14 11 6 17 6 25a14 14 0 0028 0C34 17 26 11 20 2z" fill="#8A5CC7" />
+      <circle cx="15" cy="25" r="2.300" fill="#FFFAF2" /><circle cx="25" cy="25" r="2.300" fill="#fff" />
     </svg>
   );
 }

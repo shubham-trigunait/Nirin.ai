@@ -44,7 +44,7 @@ export const Slide = memo(function Slide({ item, n, active, near, muted, setMute
   useEffect(() => { if (short && active) say(muted ? 'mute' : 'unMute'); }, [muted, active, short]);
 
   return (
-    <article className="slide" data-n={n} data-kind={short ? 'reel' : reads ? 'read' : 'card'} style={{ '--c': item.color ?? '#9FC9C6' } as React.CSSProperties} aria-label={item.title}>
+    <article className="slide" data-n={n} data-kind={short ? 'reel' : reads ? 'read' : 'card'} style={{ '--c': item.color ?? '#D9C5EE' } as React.CSSProperties} aria-label={item.title}>
       {reads ? <Reading item={item} src={src} active={active} near={near} /> : (
         <div className="stage">
           <div className={short ? 'tall' : 'card'}>

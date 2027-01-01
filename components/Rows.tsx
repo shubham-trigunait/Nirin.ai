@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { FORMATS, type FeedItem } from '@/lib/types';
 export function Rows({ items, saved }: { items: FeedItem[]; saved?: boolean }) {
   return <ul className="list">{items.map((i) => (
-    <li key={i.id}><Link href={`/?open=${i.id}${saved ? '&saved=1' : ''}`} style={{ '--c': i.color ?? '#9FC9C6' } as React.CSSProperties}>
+    <li key={i.id}><Link href={`/?open=${i.id}${saved ? '&saved=1' : ''}`} style={{ '--c': i.color ?? '#D9C5EE' } as React.CSSProperties}>
       {i.thumb ? <img src={i.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <i aria-hidden="true" />}
       <span><strong>{i.title}</strong><small>{FORMATS[i.format]} by {i.creator}</small></span></Link></li>))}</ul>;
 }
