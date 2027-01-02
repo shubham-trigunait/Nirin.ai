@@ -4,7 +4,7 @@ import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { emailReady } from '@/lib/mailer';
 import { SignIn } from './SignIn';
 
-/** The short way in, for people who come back. Newcomers see Landing.tsx first. */
+/** The way in, for newcomers from Landing.tsx and for people who come back. */
 export function Welcome({ note }: { note?: string }) {
   return (
     <div className="land alone"><main><section className="join"><div className="glass">
@@ -13,7 +13,7 @@ export function Welcome({ note }: { note?: string }) {
       <p>{TAGLINE}</p>
       {note && <p className="notice" role="status">{note}</p>}
       <SignIn google={googleReady()} email={emailReady()} phone={phoneReady()} />
-      <p className="tiny">New here or coming back, it is the same button. <Link href="/about#privacy">How we use your data</Link></p>
+      <p className="tiny">New here or coming back, it is the same button. For people aged 18 and over. <Link href="/about#privacy">How we use your data</Link></p>
     </div></section></main></div>
   );
 }
