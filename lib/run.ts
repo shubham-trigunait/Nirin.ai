@@ -67,15 +67,30 @@ async function rejudge(topics: Topic[], taste: { liked: string[]; disliked: stri
     if (v.by !== 'ai') continue;
     const keep = v.topicId != null && v.score >= PUBLISH_AT;
     if (!keep) dropped++;
-    await q('update items set topic_id=coalesce($2::int, topic_id), score=$3, reason=$4, tags=$5, judged_by=$6, status=$7 where id=$1', [i.id, v.topicId, v.score, v.reason, v.tags || ' none ', 'ai', keep ? 'published' : 'rejected']);
+    await q('update items set topic_id=coalesce($2::int, topic_id), score=$3, reason=$4, tags=$5, judged_by=$6, status=$7, topic2=$8, sorted=true where id=$1', [i.id, v.topicId, v.score, v.reason, v.tags || ' none ', 'ai', keep ? 'published' : 'rejected', v.also ?? null]);
   }
   return dropped;
+}
+
+/** Gives items from before second topics existed theirs, a batch at a time. Each is claimed first, so nothing is paid for twice. Their main topic and score stay. */
+export async function resort(most = 90): Promise<void> {
+  if (!process.env.ANTHROPIC_API_KEY) return;
+  const old = await q<any>(`update items set sorted=true where id in (select id from items where status='published' and owner is null and not sorted order by published_at desc limit ${most} for update skip locked) returning *`);
+  if (!old.length) return;
+  const topics = await q<Topic>('select * from topics where owner is null order by id');
+  const { verdicts } = await classify(old.map((i) => ({ ...i, creatorUrl: i.creator_url, embedId: i.embed_id, publishedAt: i.published_at, sourceTopicId: i.topic_id })), topics);
+  for (const [n, i] of old.entries()) {
+    const v = verdicts[n];
+    if (v.by !== 'ai') { await q('update items set sorted=false where id=$1', [i.id]); continue; }
+    const second = v.topicId && v.topicId !== i.topic_id ? v.topicId : v.also;
+    if (second && second !== i.topic_id) await q('update items set topic2=$2 where id=$1', [i.id, second]);
+  }
 }
 
 /** Marks the chosen shared topics that have next to nothing in them yet, so that they can be filled at once instead of tomorrow. */
 export async function emptyOnes(ids: number[]): Promise<number[]> {
   return (await q<{ id: number }>(`update topics t set state='finding', checked_at=now() where owner is null and id in (select value::int from jsonb_array_elements_text($1::text::jsonb))
-    and (checked_at is null or checked_at < now() - interval '12 hours') and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
+    and (checked_at is null or checked_at < now() - interval '12 hours') and (select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
 }
 /**
  * Topics nobody has filled yet start to fill as soon as anyone uses the app, a few at a time. Each is claimed first, and tried at most twice a day,
@@ -83,9 +98,10 @@ export async function emptyOnes(ids: number[]): Promise<number[]> {
  */
 export async function topUp(most = 7): Promise<void> {
   const thin = await q<{ id: number }>(`select id from topics t where owner is null and (checked_at is null or checked_at < now() - interval '12 hours')
-    and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} order by checked_at nulls first, id limit ${most}`);
+    and (select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN} order by checked_at nulls first, id limit ${most}`);
   const mine = thin.length ? await emptyOnes(thin.map((t) => t.id)) : [];
   if (mine.length) await fill(mine);
+  await resort();
 }
 export async function fill(ids: number[]): Promise<void> {
   const queue = [...ids], stop = Date.now() + 220_000, topics = await q<Topic>('select * from topics where owner is null order by id');
@@ -164,7 +180,7 @@ export async function collect(): Promise<string> {
     await q(`delete from items i where status='found' and created_at < now() - interval '1 day' and not exists (select 1 from finds f where f.item_id=i.id) and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from items i where status='mail' and created_at < now() - interval '30 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from follows where via='import' and created_at < now() - interval '30 days'`); // YouTube's limit on keeping account data
-    const thin = await q<{ name: string }>(`select t.name from topics t where owner is null and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} order by id`);
+    const thin = await q<{ name: string }>(`select t.name from topics t where owner is null and (select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN} order by id`);
     summary = `Added ${added} of ${looked} new items.` + (summaries ? ` Summarised ${summaries}.` : '') + (dropped ? ` Removed ${dropped} weaker items.` : '') + (mine ? ` Updated ${mine} connected ${mine === 1 ? 'account' : 'accounts'}.` : '') + (failed ? ` ${failed} sources failed.` : '') +
       (skipped ? ` ${skipped} sources are waiting for a key.` : '') + (problem ? ` AI tagging had a problem, so keywords were used: ${problem.slice(0, 160)}` : '') + (thin.length ? ` Running low: ${thin.slice(0, 4).map((t) => t.name).join(', ')}${thin.length > 4 ? ` and ${thin.length - 4} more` : ''}.` : '');
     return summary;

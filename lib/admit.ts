@@ -6,9 +6,9 @@ import type { Candidate, Topic } from './types';
 /** An item found for someone's own topic (status 'found') joins the shared feed when the daily job finds it too. */
 export async function store(c: Candidate, v: Partial<Verdict> & { topicId: number | null; score: number; reason: string }, status: string) {
   const rows = await q<{ id: number }>(
-    `insert into items (platform,url,title,excerpt,creator,creator_url,thumb,embed_id,format,topic_id,score,reason,status,published_at,tags,judged_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15,$16) on conflict (url) do update set topic_id=excluded.topic_id, score=excluded.score, reason=excluded.reason, tags=excluded.tags, judged_by=excluded.judged_by, status=excluded.status where items.status='found' and excluded.status='published' returning id`,
-    [c.platform, canonical(c.url), c.title, c.excerpt, c.creator, c.creatorUrl, c.thumb, c.embedId, c.format, v.topicId, v.score, v.reason, status, c.publishedAt, v.tags || ' none ', v.by ?? 'keywords']);
+    `insert into items (platform,url,title,excerpt,creator,creator_url,thumb,embed_id,format,topic_id,score,reason,status,published_at,tags,judged_by,topic2,sorted)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15,$16,$17,true) on conflict (url) do update set topic_id=excluded.topic_id, topic2=excluded.topic2, sorted=true, score=excluded.score, reason=excluded.reason, tags=excluded.tags, judged_by=excluded.judged_by, status=excluded.status where items.status='found' and excluded.status='published' returning id`,
+    [c.platform, canonical(c.url), c.title, c.excerpt, c.creator, c.creatorUrl, c.thumb, c.embedId, c.format, v.topicId, v.score, v.reason, status, c.publishedAt, v.tags || ' none ', v.by ?? 'keywords', v.also !== v.topicId ? v.also ?? null : null]);
   return rows[0]?.id ?? null;
 }
 

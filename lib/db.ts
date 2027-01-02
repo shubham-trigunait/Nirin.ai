@@ -161,6 +161,18 @@ alter table tally enable row level security;
 insert into tally (name, n) select 'google_access', count(distinct coalesce(nullif(holder, ''), id)) from connections on conflict do nothing;
 `;
 
+/** Eighth upgrade: an item can belong to a second topic. 'sorted' marks the ones judged since then. Sources that did not work are replaced. */
+const UPGRADE_8 = `
+select pg_advisory_xact_lock(7348);
+alter table items add column if not exists topic2 int references topics(id) on delete set null;
+alter table items add column if not exists sorted boolean not null default false;
+create index if not exists items_topic2 on items (topic2) where topic2 is not null;
+delete from sources where kind = 'feed' and value in ('https://www.consultancy.uk/rss/news', 'https://igotanoffer.com/blogs/mckinsey-case-interview-blog.atom', 'https://medium.com/feed/tag/consulting', 'https://www.gong.io/feed/', 'https://www.saleshacker.com/feed/', 'https://www.sportspromedia.com/feed/', 'https://www.sportsbusinessjournal.com/RSS.aspx', 'https://www.hrbartender.com/feed/', 'https://zenhabits.net/feed/', 'https://www.bps.org.uk/rss.xml', 'https://avc.com/feed/');
+insert into sources (kind, value, topic_id) select 'feed', v.url, t.id from (values
+  ('Consulting', 'https://www.consultingsuccess.com/feed'), ('Sales', 'https://salesgravy.com/feed/'), ('Sales', 'https://www.salesforce.com/blog/feed/'), ('Sports management', 'https://huddleup.substack.com/feed'), ('Sports management', 'https://www.insideworldfootball.com/feed/'), ('Human resources', 'https://www.askamanager.org/feed'), ('Human resources', 'https://joshbersin.com/feed/'), ('Productivity', 'https://www.scotthyoung.com/blog/feed/'), ('Productivity', 'https://www.asianefficiency.com/feed/'), ('Psychology', 'https://www.spring.org.uk/feed'), ('Venture capital', 'https://hunterwalk.com/feed/'), ('Data and analytics', 'https://seattledataguy.substack.com/feed'), ('Data and analytics', 'https://statmodeling.stat.columbia.edu/feed/')) v(name, url) join topics t on t.name = v.name and t.owner is null on conflict do nothing;
+update topics set checked_at = null where owner is null and name in ('Consulting', 'Sales', 'Sports management', 'Human resources', 'Productivity', 'Psychology', 'Venture capital', 'Data and analytics');
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -207,6 +219,8 @@ async function init(): Promise<Runner> {
   if (!own) await db.exec(UPGRADE_6 + UPGRADE_5);
   const [{ counted }] = await db.query(`select to_regclass('public.tally') is not null as counted`);
   if (!counted) await db.exec(UPGRADE_7 + UPGRADE_5);
+  const [{ twice }] = await db.query(`select to_regclass('public.items_topic2') is not null as twice`);
+  if (!twice) await db.exec(UPGRADE_8);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);

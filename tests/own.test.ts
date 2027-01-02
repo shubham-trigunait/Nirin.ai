@@ -175,6 +175,18 @@ test('empty topics fill themselves, once, however many people are about', async 
   const all = await n(); await topUp(3); assert.equal(await n(), all); assert.equal((await q(`select 1 from topics where state='finding' and owner is null`)).length, 0);
 });
 
+test('an item can sit in two topics', async () => {
+  const { q } = await import('../lib/db'), { resort } = await import('../lib/run'), { getFeed } = await import('../lib/feed');
+  const id = async (n: string) => (await q<{ id: number }>('select id from topics where name=$1', [n]))[0].id, fin = await id('Finance'), con = await id('Consulting'), sci = await id('Science');
+  await q(`update items set sorted=true`); await q(`insert into items (platform,url,title,creator,format,topic_id,score,status,published_at) values ('web','https://m.test/1','Banking research','c','article',$1,70,'published',now()),('web','https://m.test/2','Only finance','c','article',$1,70,'published',now())`, [fin]);
+  const real = globalThis.fetch; let calls = 0;
+  globalThis.fetch = (async (_: any, init: any) => { calls++; return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(JSON.parse(JSON.parse(init.body).messages[0].content).map((c: any) => ({ i: c.i, topic: /Banking/.test(c.title) ? con : fin, also: /Banking/.test(c.title) ? fin : null, score: 30, safe: true, tags: [], reason: 'x' }))) }] })); }) as any;
+  await Promise.all([resort(), resort()]); await resort(); globalThis.fetch = real; assert.equal(calls, 1, 'judged once');
+  const see = async (...topics: number[]) => (await getFeed({ visitor: B, profile: { ...empty, topics }, limit: 60 })).filter((i) => i.url.startsWith('https://m.test')).map((i) => [i.title, i.topic]).sort();
+  assert.deepEqual(await see(con), [['Banking research', 'Consulting']], 'named after the topic they chose'); assert.deepEqual(await see(fin), [['Banking research', 'Finance'], ['Only finance', 'Finance']]);
+  assert.equal((await see(con, fin)).length, 2, 'and never twice'); assert.equal((await see(sci)).length, 0); assert.equal((await see()).length, 2);
+});
+
 test('several answers to one question', async () => {
   const { answer, aims, searches, tuned, weights } = await import('../lib/persona'), { change } = await import('../lib/visitor');
   const p = { ...empty, answers: {} as Record<string, string>, goals: {} };

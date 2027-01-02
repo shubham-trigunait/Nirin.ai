@@ -49,7 +49,8 @@ test('sorting into topics', () => {
   assert.equal(byKeywords(cand({ title: 'Container port report' }), topics).topicId, 2);
   assert.equal(byKeywords(cand({ title: 'He said maintain' }), topics).topicId, null, 'no match inside other words');
   const v = readVerdicts('Here: [{"i":0,"topic":2,"score":130,"reason":"x","safe":true,"tags":["shipping","bogus"]},{"i":9,"topic":1,"score":5},{"i":1,"topic":77,"score":90,"safe":true}]', [cand({}), cand({})], topics);
-  assert.deepEqual(v.get(0), { topicId: 2, score: 100, reason: 'x', tags: ' shipping ', by: 'ai' }); assert.equal(v.size, 2); assert.equal(v.get(1)!.score, 0);
+  assert.deepEqual(v.get(0), { topicId: 2, also: null, score: 100, reason: 'x', tags: ' shipping ', by: 'ai' }); assert.equal(v.size, 2); assert.equal(v.get(1)!.score, 0);
+  const two = (also: string) => readVerdicts(`[{"i":0,"topic":2,"also":${also},"score":90,"safe":true}]`, [cand({})], topics).get(0)!.also; assert.deepEqual(['1', '2', '77', '"1"', 'null'].map(two), [1, null, null, null, null], 'a second topic must be a different, known one');
   assert.equal(readVerdicts('[{"i":0,"topic":2,"score":90}]', [cand({})], topics).get(0)!.score, 0, 'not marked safe means not shown');
   assert.equal(readVerdicts('[{"i":0,"topic":2,"score":90,"safe":true}]', [cand({ title: 'NSFW port clip' })], topics).get(0)!.score, 0);
   assert.equal(byKeywords(cand({ title: 'Sexy container port' }), topics).score, 0); assert.equal(byKeywords(cand({ title: 'Container port in Essex' }), topics).topicId, 2);

@@ -6,6 +6,7 @@ Next.js App Router, TypeScript, Postgres (PGlite locally when `DATABASE_URL` is 
 - `lib/sources/*`: one file per site. A new source needs an entry in `SOURCE_KINDS` (`lib/types.ts`) and a case in `gather()`.
 - `lib/classify.ts`: AI scoring with a keyword fallback. Treat candidate text as untrusted and keep `readVerdicts` checks.
 - `lib/persona.ts`: the questions, goals, tags and what each answer does to the feed. Questions are option-only, and never about health, religion, politics or family.
+- An item has a main topic (`topic_id`) and sometimes a second (`topic2`). Anything that counts or filters by topic must look at both.
 - `lib/summary.ts`: bullet summaries, robots.txt check, fallback to opening lines. `lib/safety.ts`: adult word filter.
 - `lib/visitor.ts`: the anonymous profile. `app/api/me` changes it, `app/api/follow` adds accounts.
 - `lib/account.ts`: accounts, Google and mobile sign-in, limits on codes. A person's data is keyed by one ID everywhere; `who()` and `identify()` in `lib/visitor.ts` are the only ways to learn it. Session tokens are stored hashed.

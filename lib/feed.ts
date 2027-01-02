@@ -25,7 +25,7 @@ type Ask = { visitor: string; profile: Profile; filters?: Filters; exclude?: num
 export async function getFeed({ visitor, profile, filters = {}, exclude = [], only, tags, limit = PAGE, since }: Ask): Promise<FeedItem[]> {
   const rows = await q<any>(
     `with live as (
-       select i.*, coalesce(f.name, t.name) as topic, coalesce(f.color, t.color) as color, f.why, coalesce(me.vote, 0) as vote, coalesce(me.saved, false) as saved, me.updated_at as touched,
+       select i.*, coalesce(f.name, case when shown.second then t2.name end, t.name) as topic, coalesce(f.color, case when shown.second then t2.color end, t.color) as color, f.why, coalesce(me.vote, 0) as vote, coalesce(me.saved, false) as saved, me.updated_at as touched,
          coalesce(f.score, i.score) + greatest(-30, least(25, 4 * coalesce((select sum(vote) from reactions r where r.item_id = i.id), 0)))
            + greatest(-40, least(45, coalesce((select sum(w.value::int) from jsonb_each_text($5::text::jsonb) w
                where position(' ' || w.key || ' ' in i.tags || ' f:' || i.format || ' ') > 0), 0)))
@@ -36,6 +36,8 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
            - case when me.vote = -1 then 200 else 0 end
            - 1.5 * extract(epoch from now() - i.published_at) / 86400 as heat
        from items i left join topics t on t.id = i.topic_id and (t.owner is null or t.owner = $1)
+       left join topics t2 on t2.id = i.topic2 and t2.owner is null
+       cross join lateral (select $7::text <> '[]' and t2.id in (select value::int from jsonb_array_elements_text($7::text::jsonb)) and (t.id is null or t.id not in (select value::int from jsonb_array_elements_text($7::text::jsonb))) as second) shown
        left join lateral (select o.id, o.name, o.color, d.score, d.reason as why from finds d join topics o on o.id = d.topic_id
          where d.item_id = i.id and o.owner = $1 and ($7::text = '[]' or o.id in (select value::int from jsonb_array_elements_text($7::text::jsonb))) order by d.score desc, o.id limit 1) f on true
        cross join lateral (select ' ' || regexp_replace(lower(i.title || ' ' || i.excerpt), '[^[:alnum:]]+', ' ', 'g') || ' ' as said) words
@@ -43,7 +45,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
        where (case when $4::boolean then me.saved and (i.status in ('published', 'private', 'mail', 'found') or (i.status = 'rejected' and i.score > 0)) else (i.status in ('published', 'mail') and t.id is not null) or (f.id is not null and i.status <> 'hidden') end)
          and (i.owner is null or i.owner = $1)
          and ($2::text is null or i.format = $2::text) and ($3::text is null or i.platform = $3::text)
-         and ($4::boolean or $8::int is not null or $7::text = '[]' or f.id is not null or i.topic_id in (select value::int from jsonb_array_elements_text($7::text::jsonb)))
+         and ($4::boolean or $8::int is not null or $7::text = '[]' or f.id is not null or i.topic_id in (select value::int from jsonb_array_elements_text($7::text::jsonb)) or i.topic2 in (select value::int from jsonb_array_elements_text($7::text::jsonb)))
          and ($8::int is null or i.id = $8::int)
          and i.id not in (select value::int from jsonb_array_elements_text($9::text::jsonb))
          and ($10::text = '[]' or exists (select 1 from jsonb_array_elements_text($10::text::jsonb) x where position(' ' || x.value || ' ' in i.tags) > 0))
