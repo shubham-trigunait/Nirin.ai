@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import Link from 'next/link';
+import { useRef, useState } from 'react';
 import type { Own } from '@/lib/own';
 import { send } from '@/lib/send';
 import { Icon } from './Icons';
@@ -51,11 +52,15 @@ export function Picker({ all, mine, setMine, on, onFlip, most, canAdd }: Pick) {
 /** In Settings every change is saved at once. */
 export function Topics({ all, own, chosen, most, canAdd }: { all: T[]; own: Own[]; chosen: number[]; most: number; canAdd: boolean }) {
   const router = useRouter(), ids = [...all, ...own].map((t) => t.id);
-  const [mine, setMine] = useState(own), [on, setOn] = useState<number[]>(chosen.length ? chosen : ids), [note, setNote] = useState('');
+  const [mine, setMine] = useState(own), [on, setOn] = useState<number[]>(chosen.length ? chosen : ids), [note, setNote] = useState(''), [news, setNews] = useState('');
+  const line = useRef(Promise.resolve()); // one save at a time, so that quick taps arrive in order
   const save = async (next: number[]) => {
     if (!next.length) return setNote('Keep at least one topic.');
-    setOn(next);
-    try { await send('/api/me', { topics: next }); setNote('Saved. Your feed shows only these topics.'); router.refresh(); } catch (e) { setNote((e as Error).message); }
+    const name = [...all, ...mine].find((t) => next.includes(t.id) && !on.includes(t.id))?.name ?? (next.length > on.length ? 'your new topic' : '');
+    setOn(next); setNote('');
+    line.current = line.current.then(async () => {
+      try { await send('/api/me', { topics: next }); setNews(name); setNote(name ? `Added. Your feed now starts with ${name}.` : 'Saved. Your feed shows only these topics.'); router.refresh(); } catch (e) { setNews(''); setNote((e as Error).message); }
+    });
   };
-  return <><Picker all={all} mine={mine} setMine={setMine} on={on} onFlip={save} most={most} canAdd={canAdd} /><p className="note" role="status">{note}</p></>;
+  return <><Picker all={all} mine={mine} setMine={setMine} on={on} onFlip={save} most={most} canAdd={canAdd} /><div className="saved" role="status">{note && <><p>{note}</p>{news && <Link className="solid" href="/">See my feed</Link>}</>}</div></>;
 }

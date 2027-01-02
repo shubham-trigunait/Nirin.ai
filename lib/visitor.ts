@@ -6,17 +6,17 @@ import { answer, GOALS, type Answers } from './persona';
 
 export const COOKIE = 'sift_visitor';
 export const valid = (v?: string) => (v && /^[\da-f-]{36}$/.test(v) ? v : '');
-export type Profile = { started: boolean; topics: number[]; answers: Answers; goals: Record<string, number[]> };
+export type Profile = { started: boolean; topics: number[]; answers: Answers; goals: Record<string, number[]>; /** When each topic was added after the first choice, by ID. */ added?: Record<string, string> };
 
 const parse = (s: string | undefined, fallback: any) => { try { return JSON.parse(s ?? '') ?? fallback; } catch { return fallback; } };
 export async function profile(visitor: string): Promise<Profile> {
-  const [r] = visitor ? await q('select topics, answers, goals from profiles where visitor=$1', [visitor]) : [];
-  return { started: !!r, topics: parse(r?.topics, []), answers: parse(r?.answers, {}), goals: parse(r?.goals, {}) };
+  const [r] = visitor ? await q('select topics, answers, goals, added from profiles where visitor=$1', [visitor]) : [];
+  return { started: !!r, topics: parse(r?.topics, []), answers: parse(r?.answers, {}), goals: parse(r?.goals, {}), added: parse(r?.added, {}) };
 }
 export async function save(visitor: string, p: Profile) {
-  await q(`insert into profiles (visitor, topics, answers, goals) values ($1,$2,$3,$4)
-    on conflict (visitor) do update set topics=excluded.topics, answers=excluded.answers, goals=excluded.goals, updated_at=now()`,
-    [visitor, JSON.stringify(p.topics), JSON.stringify(p.answers), JSON.stringify(p.goals)]);
+  await q(`insert into profiles (visitor, topics, answers, goals, added) values ($1,$2,$3,$4,$5)
+    on conflict (visitor) do update set topics=excluded.topics, answers=excluded.answers, goals=excluded.goals, added=excluded.added, updated_at=now()`,
+    [visitor, JSON.stringify(p.topics), JSON.stringify(p.answers), JSON.stringify(p.goals), JSON.stringify(p.added ?? {})]);
 }
 export const SESSION = 'nirin_session';
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -54,6 +54,8 @@ export function change(p: Profile, b: any, topicIds: number[]): string | null {
   if (Array.isArray(b.topics)) {
     const t = topicIds.filter((id) => b.topics.includes(id));
     if (!t.length) return 'Choose at least one topic';
+    const had = p.topics.length ? p.topics : topicIds, was = p.added ?? {};
+    if (p.started) p.added = Object.fromEntries(t.filter((id) => !had.includes(id) || was[id]).map((id) => [id, was[id] ?? new Date().toISOString()]));
     p.topics = t.length === topicIds.length ? [] : t;
   }
   if (b.question !== undefined) {

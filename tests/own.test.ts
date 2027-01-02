@@ -187,6 +187,25 @@ test('an item can sit in two topics', async () => {
   assert.equal((await see(con, fin)).length, 2, 'and never twice'); assert.equal((await see(sci)).length, 0); assert.equal((await see()).length, 2);
 });
 
+test('a topic added later comes first, once', async () => {
+  const { q } = await import('../lib/db'), { getFeed } = await import('../lib/feed'), { change, save, profile, topicIds } = await import('../lib/visitor'), { addTopic } = await import('../lib/own');
+  const id = async (n: string) => (await q<{ id: number }>('select id from topics where name=$1 and owner is null', [n]))[0].id, ai = await id('AI'), re = await id('Real estate'), N = uuid('6');
+  for (const [t, score, n] of [[ai, 95, 30], [re, 58, 8]]) await q(`insert into items (platform,url,title,creator,format,topic_id,score,status,published_at,sorted) select 'web','https://n.test/'||$1::int||'/'||g,'item '||g,'site '||$1::int||g,'article',$1::int,$2::int,'published',now(),true from generate_series(1,$3::int) g`, [t, score, n]);
+  const top = async (exclude: number[] = []) => (await getFeed({ visitor: N, profile: await profile(N), exclude })), names = (l: { topic: string | null }[]) => l.map((i) => i.topic);
+  const first: any = { ...empty, started: false }; change(first, { topics: [ai] }, await topicIds(N)); assert.deepEqual(first.added ?? {}, {}, 'the first choice is not news'); await save(N, first);
+  assert.ok(!names(await top()).includes('Real estate'));
+  const p = await profile(N); change(p, { topics: [ai, re] }, await topicIds(N)); assert.deepEqual(Object.keys(p.added!), [String(re)]); await save(N, p);
+  const page = await top(); assert.deepEqual(names(page).slice(0, 4), Array(4).fill('Real estate')); assert.ok(names(page).includes('AI'), 'the rest stays');
+  await q(`insert into views (visitor, item_id, at) select $1, x::int, now() - interval '1 minute' from unnest($2::text[]) x`, [N, page.slice(0, 4).map((i) => String(i.id))]);
+  const again = await top(); assert.ok(!again.some((i) => page.slice(0, 4).some((x) => x.id === i.id)), 'seen ones step back'); assert.equal(names(again)[0], 'Real estate', 'and the next ones follow');
+  const ps = await id('Psychology'); await q(`insert into items (platform,url,title,creator,format,topic_id,score,status,published_at,sorted) select 'web','https://n.test/p/'||g,'item '||g,'p '||g,'article',$1::int,58,'published',now(),true from generate_series(1,8) g`, [ps]);
+  const both = await profile(N); both.topics = [ai, re, ps]; both.added = { ...both.added, [ps]: new Date().toISOString() };
+  assert.deepEqual(names(await getFeed({ visitor: N, profile: both })).slice(0, 4), ['Psychology', 'Real estate', 'Psychology', 'Real estate'], 'several new ones take turns, newest first');
+  const old = await profile(N); old.added = { [re]: new Date(Date.now() - 4 * 86400_000).toISOString() }; await save(N, old); assert.equal(names(await top())[0], 'AI', 'for a few days only');
+  change(old, { topics: [ai] }, await topicIds(N)); assert.deepEqual(old.added, {});
+  plan = good; const r: any = await addTopic(N, 'Origami', false, yes); assert.ok((await profile(N)).added![r.topic.id], 'their own topics count as well');
+});
+
 test('several answers to one question', async () => {
   const { answer, aims, searches, tuned, weights } = await import('../lib/persona'), { change } = await import('../lib/visitor');
   const p = { ...empty, answers: {} as Record<string, string>, goals: {} };

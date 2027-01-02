@@ -94,7 +94,7 @@ export async function addTopic(visitor: string, raw: unknown, anyway: boolean, a
   if (p.news) await add('hn_search', p.news);
   if (p.tag) await add('feed', `https://medium.com/feed/tag/${p.tag}`);
   const me = await profile(visitor);
-  if (me.started && me.topics.length) await save(visitor, { ...me, topics: [...me.topics, t.id] });
+  if (me.started) await save(visitor, { ...me, topics: me.topics.length ? [...me.topics, t.id] : [], added: { ...me.added, [t.id]: new Date().toISOString() } });
   return { topic: { id: t.id, name, color, state: 'finding', found: 0 } };
 }
 

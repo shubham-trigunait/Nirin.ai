@@ -173,6 +173,12 @@ insert into sources (kind, value, topic_id) select 'feed', v.url, t.id from (val
 update topics set checked_at = null where owner is null and name in ('Consulting', 'Sales', 'Sports management', 'Human resources', 'Productivity', 'Psychology', 'Venture capital', 'Data and analytics');
 `;
 
+/** Ninth upgrade: when someone added each topic, so that a new one can come first for a few days. */
+const UPGRADE_9 = `
+select pg_advisory_xact_lock(7349);
+alter table profiles add column if not exists added text not null default '{}';
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -221,6 +227,8 @@ async function init(): Promise<Runner> {
   if (!counted) await db.exec(UPGRADE_7 + UPGRADE_5);
   const [{ twice }] = await db.query(`select to_regclass('public.items_topic2') is not null as twice`);
   if (!twice) await db.exec(UPGRADE_8);
+  const [{ dated }] = await db.query(`select exists (select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='added') as dated`);
+  if (!dated) await db.exec(UPGRADE_9);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);
