@@ -1,4 +1,5 @@
 import { q } from './db';
+import { mix, shareFor } from './mix';
 import { LIVE } from './post';
 import { weights } from './persona';
 import { introBullets } from './summary';
@@ -25,12 +26,15 @@ type Ask = { visitor: string; profile: Profile; filters?: Filters; exclude?: num
  * Order: usefulness, votes, what the person told us and who they follow, where they live, minus age and what they have already seen.
  * A topic added in the last few days comes first, with its best unseen items, and stays a little ahead after that. No topic can crowd out the others.
  * Only topics they chose are included. What was found for a topic someone added (finds) is matched to its owner here, and shown to nobody else. Repeats from one creator are pushed down.
+ * In the feed itself, YouTube Shorts are then spread through each page, more or fewer of them by what the person finishes (lib/mix.ts).
  * Things people share (see lib/post.ts) appear to those who follow the topic they were shared under, near the top while they are new, though no one person can fill the feed.
  */
 export async function getFeed({ visitor, profile, filters = {}, exclude = [], only, tags, limit = PAGE, since, person, offset = 0 }: Ask): Promise<FeedItem[]> {
   // Newest first. They take turns at the top, with up to four items each and about eight in all.
   const fresh = Object.entries(profile.added ?? {}).filter(([, at]) => +new Date(at) > Date.now() - NEW_DAYS * 86400_000).sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => Number(id));
   const each = Math.max(1, Math.min(4, Math.floor(8 / (fresh.length || 1))));
+  const size = Math.min(60, limit), blend = !only && !tags?.length && !person && !filters.format && !filters.from && !filters.saved && !filters.shared;
+  const part = blend ? shareFor(visitor, profile.answers) : 0;
   const rows = await q<any>(
     `with live as (
        select i.*, coalesce(f.name, case when shown.second or fresh.second then t2.name end, case when by.own then sh.name end, t.name) as topic, coalesce(f.color, case when shown.second or fresh.second then t2.color end, case when by.own then sh.color end, t.color) as color, f.why, coalesce(me.vote, 0) as vote, coalesce(me.saved, false) as saved, me.updated_at as touched,
@@ -74,13 +78,15 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
      ), spread as (select *, heat - 9 * (row_number() over (partition by creator order by heat desc, id) - 1) - 2.5 * (row_number() over (partition by under order by heat desc, id desc) - 1)
        - case when sharer is null then 0 else 12 * (row_number() over (partition by sharer order by heat desc, id desc) - 1) end
        + case when novel is null or seen then 0 when row_number() over (partition by novel, seen order by heat desc, id desc) > ${each} then 8 ${exclude.length ? 'else 15' : `else 10000 - 1000 * row_number() over (partition by novel, seen order by heat desc, id desc)
-           - 200 * (select x.ord from jsonb_array_elements_text($11::text::jsonb) with ordinality x(value, ord) where x.value::int = novel limit 1)`} end as place from live)
-     select id, platform, url, title, excerpt, creator, creator_url, thumb, embed_id, format, coalesce(nullif(why, ''), reason) as reason, bullets, published_at, topic, color, vote, saved, shared_by, posted
-     from spread order by case when $4::boolean then extract(epoch from touched) end desc nulls last, case when $12::text is not null then shared_at end desc nulls last, place desc, id desc limit ${Math.min(60, limit)} offset ${Math.max(0, Math.floor(offset))}`,
+           - 200 * (select x.ord from jsonb_array_elements_text($11::text::jsonb) with ordinality x(value, ord) where x.value::int = novel limit 1)`} end as place from live),
+     lined as (select *, row_number() over (order by case when $4::boolean then extract(epoch from touched) end desc nulls last, case when $12::text is not null then shared_at end desc nulls last, place desc, id desc) as line,
+       row_number() over (partition by platform = 'youtube' and format = 'short' and not seen and vote <> -1 order by place desc, id desc) as own_line from spread)
+     select id, platform, url, title, excerpt, creator, creator_url, thumb, embed_id, format, coalesce(nullif(why, ''), reason) as reason, bullets, published_at, topic, color, vote, saved, shared_by, posted, seen, place
+     from lined where ${blend ? `own_line <= ${size}` : `line > ${Math.max(0, Math.floor(offset))} and line <= ${Math.max(0, Math.floor(offset)) + size}`} order by line`,
     [visitor, filters.format ?? null, filters.from ?? null, filters.saved === '1', JSON.stringify(weights(profile.answers, Object.keys(profile.goals))),
       since ?? new Date().toISOString(), JSON.stringify(profile.topics), only ?? null, JSON.stringify(exclude), JSON.stringify(tags ?? []),
       JSON.stringify(fresh), person ?? null, filters.shared === '1', filters.topic ?? null]);
-  return rows.map((r) => {
+  return (blend ? mix(rows, await part, size) : rows).map(({ seen: _, place: __, ...r }: any) => {
     const bullets = r.bullets ? JSON.parse(r.bullets) : null, intro = introBullets(r.excerpt);
     return { ...r, bullets: bullets ?? (intro.length || !r.reason ? intro : [`${r.reason.replace(/[.\s]+$/, '')}.`]), summarised: !!bullets, published_at: new Date(r.published_at).toISOString() };
   });

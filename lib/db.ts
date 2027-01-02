@@ -1,3 +1,4 @@
+import { SHORTS } from './shorts';
 import { tagByWords } from './classify';
 import { COLORS, DEFAULT_TOPICS, MORE_TOPICS } from './defaults';
 
@@ -244,6 +245,16 @@ alter table learned enable row level security;
 alter table days enable row level security;
 `;
 
+/** Fifteenth upgrade: a search for Shorts in every topic. Topics with a YouTube source nobody has read yet are filled as soon as someone uses the app. */
+const UPGRADE_15 = `
+select pg_advisory_xact_lock(7355);
+insert into sources (kind, value, topic_id) select 'yt_shorts', v.query, t.id from (values ${Object.entries(SHORTS).map(([n, v]) => `('${n}', '${v}')`).join(', ')}) v(name, query)
+  join topics t on t.name = v.name and t.owner is null where not exists (select 1 from tally where name = 'more_shorts') on conflict do nothing;
+update sources set last_status = null where kind in ('yt_shorts', 'yt_videos', 'yt_channel') and last_run is null and not exists (select 1 from tally where name = 'more_shorts');
+update topics t set checked_at = null where owner is null and exists (select 1 from sources s where s.topic_id = t.id and s.kind in ('yt_shorts', 'yt_videos', 'yt_channel')) and not exists (select 1 from tally where name = 'more_shorts');
+insert into tally (name, n) values ('more_shorts', 1) on conflict do nothing;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -320,6 +331,8 @@ async function init(): Promise<Runner> {
   if (!blue) await db.exec(UPGRADE_13);
   const [{ daily }] = await db.query(`select to_regclass('public.days') is not null as daily`);
   if (!daily) await db.exec(UPGRADE_14 + UPGRADE_5);
+  const [{ shorts }] = await db.query(`select exists (select 1 from tally where name='more_shorts') as shorts`);
+  if (!shorts) await db.exec(UPGRADE_15);
   return db;
 }
 

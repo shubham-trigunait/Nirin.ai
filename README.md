@@ -5,6 +5,7 @@ A personal feed that helps people learn. Short videos, article summaries, podcas
 - **Feed:** swipe up for the next item. Shorts play whole. Articles become 4 or 5 bullet points that fit one screen.
 - **Questions:** after every ten items Nirin asks one question, answered by tapping an option. Answers change what comes next.
 - **Ideas, Goals, Library:** where the person's industry is heading, goals with first steps, and saved items.
+- **Shorts:** about 4 in 10 posts to begin with. The feed shows more of them to people who finish them, and fewer to people who skip them.
 - **Daily progress:** a ring around your picture fills as you finish posts, with a daily goal of 5, 10 or 20. At the goal, Nirin suggests stopping, once a day. Only you see it.
 - **Switcher:** the middle of the top bar changes the feed to one topic, or to what people share.
 - **Settings:** topics, accounts to include in the feed, everything Nirin knows, and delete.

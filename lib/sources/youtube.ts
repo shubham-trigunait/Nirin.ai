@@ -41,7 +41,7 @@ export async function search(query: string, duration: 'short' | 'medium', token?
   const after = new Date(Date.now() - 45 * 86400_000).toISOString();
   const data = await call('search', {
     part: 'id', type: 'video', q: query, videoDuration: duration, videoEmbeddable: 'true',
-    order: 'relevance', publishedAfter: after, maxResults: '25', safeSearch: 'strict',
+    order: 'relevance', publishedAfter: after, maxResults: '25', safeSearch: 'strict', relevanceLanguage: 'en',
   }, token);
   const found = await videosById((data.items ?? []).map((i: any) => i.id.videoId).filter(Boolean), token);
   return duration === 'short' ? found.filter((v) => v.format === 'short') : found;

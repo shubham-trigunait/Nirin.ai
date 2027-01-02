@@ -13,6 +13,9 @@ import { SOURCE_KINDS, type Candidate, type Source, type Topic } from './types';
 const THIN = 5; // a topic with fewer items than this is named in the daily report
 const MAX_NEW = Number(process.env.MAX_NEW_PER_RUN || 240);
 
+/** YouTube allows 100 searches a day, so each of ours waits half a day before it runs again. */
+const due = (s: Source) => !['yt_shorts', 'yt_videos'].includes(s.kind) || !s.last_run || +new Date(s.last_run) < Date.now() - 10 * 3600_000;
+
 function gather(s: Source): Promise<Candidate[]> {
   switch (s.kind) {
     case 'yt_shorts': return yt.search(s.value, 'short');
@@ -88,12 +91,12 @@ export async function resort(most = 90): Promise<void> {
 }
 
 /** A topic to fill now: next to nothing in it, or a new source nobody has looked at yet. Sources that wait for a key do not count. */
-const WANTING = `((select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN}
-  or exists (select 1 from sources s where s.topic_id=t.id and s.enabled and s.kind in ('feed', 'hn_search') and s.last_status is null))`;
+const wanting = () => `((select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN}
+  or exists (select 1 from sources s where s.topic_id=t.id and s.enabled and s.kind in ('feed', 'hn_search'${process.env.YOUTUBE_API_KEY ? ", 'yt_shorts', 'yt_videos', 'yt_channel'" : ''}) and s.last_status is null))`;
 /** Marks the chosen shared topics that want filling, so that it happens at once instead of tomorrow. */
 export async function emptyOnes(ids: number[]): Promise<number[]> {
   return (await q<{ id: number }>(`update topics t set state='finding', checked_at=now() where owner is null and id in (select value::int from jsonb_array_elements_text($1::text::jsonb))
-    and (checked_at is null or checked_at < now() - interval '12 hours') and ${WANTING} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
+    and (checked_at is null or checked_at < now() - interval '12 hours') and ${wanting()} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
 }
 /**
  * Topics nobody has filled yet start to fill as soon as anyone uses the app, a few at a time. Each is claimed first, and tried at most twice a day,
@@ -101,7 +104,7 @@ export async function emptyOnes(ids: number[]): Promise<number[]> {
  */
 export async function topUp(most = 7): Promise<void> {
   const thin = await q<{ id: number }>(`select id from topics t where owner is null and (checked_at is null or checked_at < now() - interval '12 hours')
-    and ${WANTING} order by checked_at nulls first, id limit ${most}`);
+    and ${wanting()} order by checked_at nulls first, id limit ${most}`);
   const mine = thin.length ? await emptyOnes(thin.map((t) => t.id)) : [];
   if (mine.length) await fill(mine);
   await resort();
@@ -112,7 +115,7 @@ export async function fill(ids: number[]): Promise<void> {
     for (let id = queue.shift(); id; id = queue.shift()) {
       try {
         if (Date.now() > stop) continue;
-        const sources = (await q<Source>('select * from sources where enabled and topic_id=$1', [id])).filter((s) => { const k = SOURCE_KINDS[s.kind]?.needs; return !k || !!process.env[k]; });
+        const sources = (await q<Source>('select * from sources where enabled and topic_id=$1', [id])).filter((s) => { const k = SOURCE_KINDS[s.kind]?.needs; return (!k || !!process.env[k]) && due(s); });
         const lots = await Promise.all(sources.map((s) => gather(s).then(async (l) => { await q('update sources set last_run=now(), last_status=$2 where id=$1', [s.id, `Found ${l.length}`]); return l.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)); },
           async (e) => { await q('update sources set last_status=$2 where id=$1', [s.id, `Failed. ${(e as Error).message.slice(0, 220)}`]); return [] as Candidate[]; })));
         const list: Candidate[] = [];
@@ -144,6 +147,7 @@ export async function collect(): Promise<string> {
           await q('update sources set last_status=$2 where id=$1', [s.id, `Waiting for ${needs}`]);
           continue;
         }
+        if (!due(s)) continue;
         const started = new Date();
         try {
           const list = (await gather(s)).filter((c) => +new Date(c.publishedAt) > Date.now() - 60 * 86400_000);
