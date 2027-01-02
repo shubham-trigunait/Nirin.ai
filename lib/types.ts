@@ -43,4 +43,8 @@ export type FeedItem = {
   creator_url: string | null; thumb: string | null; embed_id: string | null; format: Format; reason: string;
   bullets: string[]; summarised: boolean;
   published_at: string; topic: string | null; color: string | null; vote: number; saved: boolean;
+  /** Who shared it with everyone, if a person did. */
+  shared_by: { username: string; photo: string; mine: boolean; more: number } | null;
+  /** Whether the person looking has shared it. */
+  posted: boolean;
 };

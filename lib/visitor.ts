@@ -21,14 +21,15 @@ export async function save(visitor: string, p: Profile) {
 export const SESSION = 'nirin_session';
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 export const cookieOptions = (days: number) => ({ httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production' && !process.env.INSECURE_COOKIES, maxAge: days * 86400, path: '/' });
-export type User = { id: string; name: string; joined: boolean };
+/** joined: signing up is finished, which includes a username. */
+export type User = { id: string; name: string; joined: boolean; username: string; photo: string };
 type Jar = { get(name: string): { value: string } | undefined };
 
 /** Who is asking: a signed-in person, or this browser's anonymous ID. An ID that belongs to an account only works through a session. */
 export async function who(jar: Jar): Promise<{ id: string; user: User | null }> {
   const token = jar.get(SESSION)?.value;
   if (token && /^[\w-]{43}$/.test(token)) {
-    const [u] = await q<User>('select u.id, u.name, u.joined_at is not null as joined from sessions s join users u on u.id = s.user_id where s.token=$1 and s.expires_at > now()', [hash(token)]);
+    const [u] = await q<User>(`select u.id, u.name, (u.joined_at is not null and u.username is not null) as joined, coalesce(u.username, '') as username, u.photo from sessions s join users u on u.id = s.user_id where s.token=$1 and s.expires_at > now()`, [hash(token)]);
     if (u) return { id: u.id, user: u };
   }
   const anon = valid(jar.get(COOKIE)?.value);

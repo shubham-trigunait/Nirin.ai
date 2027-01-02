@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Face as Person } from '@/lib/people';
 import type { Question } from '@/lib/persona';
 import { send } from '@/lib/send';
 import { FORMATS, PLATFORMS, type FeedItem } from '@/lib/types';
@@ -19,7 +20,7 @@ const later = (): Record<string, number> => { try { return JSON.parse(localStora
 type Filters = { format?: string; from?: string };
 type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number } | { kind: 'connect' };
 
-export function Feed({ initial, questions, page, since, name, tagline, own, connect }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; name: string; tagline: string; own: Own[]; connect: boolean }) {
+export function Feed({ initial, questions, page, since, face, own, connect }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; face: Person; own: Own[]; connect: boolean }) {
   const [items, setItems] = useState(initial);
   const [filters, setFilters] = useState<Filters>({});
   const [active, setActive] = useState(0);
@@ -115,7 +116,7 @@ export function Feed({ initial, questions, page, since, name, tagline, own, conn
   const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
 
   return (
-    <Shell at="/" name={name} tagline={tagline} dark={dark} right={<button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
+    <Shell at="/" face={face} dark={dark} right={<button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
       {!!entries.length && (news || finding.length > 0) && (
         <div className="strip" role="status">
           <span>{news ? (news.state === 'ready' ? `${news.name} is ready` : `Nothing good on ${news.name} yet. I will look again tomorrow.`) : `Finding the best on ${finding[0].name}`}</span>

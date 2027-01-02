@@ -179,6 +179,27 @@ select pg_advisory_xact_lock(7349);
 alter table profiles add column if not exists added text not null default '{}';
 `;
 
+/** Tenth upgrade: usernames and pictures, and saved things that people share with everyone. All of it goes when its person does. */
+const UPGRADE_10 = `
+select pg_advisory_xact_lock(7350);
+alter table users add column if not exists username text;
+alter table users add column if not exists photo text not null default '';
+create unique index if not exists users_username on users (lower(username));
+create table if not exists photos (id text primary key, user_id text not null unique references users(id) on delete cascade, data text not null);
+create table if not exists shares (
+  item_id int not null references items(id) on delete cascade, visitor text not null references users(id) on delete cascade,
+  topic_id int not null references topics(id) on delete cascade, state text not null default 'on', created_at timestamptz not null default now(), primary key (item_id, visitor));
+create index if not exists shares_visitor on shares (visitor, created_at);
+create table if not exists reports (
+  item_id int not null references items(id) on delete cascade, visitor text not null references users(id) on delete cascade, created_at timestamptz not null default now(), primary key (item_id, visitor));
+create table if not exists mutes (
+  visitor text not null references users(id) on delete cascade, other text not null references users(id) on delete cascade, primary key (visitor, other));
+alter table photos enable row level security;
+alter table shares enable row level security;
+alter table reports enable row level security;
+alter table mutes enable row level security;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -229,6 +250,8 @@ async function init(): Promise<Runner> {
   if (!twice) await db.exec(UPGRADE_8);
   const [{ dated }] = await db.query(`select exists (select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='added') as dated`);
   if (!dated) await db.exec(UPGRADE_9);
+  const [{ social }] = await db.query(`select to_regclass('public.mutes') is not null as social`);
+  if (!social) await db.exec(UPGRADE_10 + UPGRADE_5);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);

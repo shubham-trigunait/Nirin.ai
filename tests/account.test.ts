@@ -113,11 +113,15 @@ test('sign-up details, age, and details from Google', async () => {
   const s = { nirin_session: (await google('ravi', {})).session }, row = async () => (await q(`select name, gender, to_char(born,'YYYY-MM-DD') as born, joined_at from users where id=$1`, [(await who(jarOf(s))).id]))[0];
   assert.equal((await who(jarOf(s))).user!.joined, false);
   assert.equal(age('2000-06-15', new Date('2018-06-14')), 17); assert.equal(age('2000-06-15', new Date('2018-06-15')), 18);
-  const ok = { name: '  Ravi <b>  Kumar ', gender: 'unsaid', born: '1990-02-28' };
-  for (const b of [null, { ...ok, name: ' ' }, { ...ok, gender: 'x' }, { ...ok, gender: 'toString' }, { ...ok, born: '1990-02-30' }, { ...ok, born: '2990-01-01' }, { ...ok, born: '' }]) assert.ok('error' in check(b), JSON.stringify(b));
+  const ok = { username: ' @Ravi_K ', name: '  Ravi <b>  Kumar ', gender: 'unsaid', born: '1990-02-28' };
+  for (const b of [null, { ...ok, name: ' ' }, { ...ok, gender: 'x' }, { ...ok, gender: 'toString' }, { ...ok, born: '1990-02-30' }, { ...ok, born: '2990-01-01' }, { ...ok, born: '' }, ...['', 'ab', '1abc', 'a b', 'admin', 'nirin_team', 'x'.repeat(21), 'sexy_1', 'rávi'].map((username) => ({ ...ok, username }))]) assert.ok('error' in check(b), JSON.stringify(b));
   const child = `${new Date().getUTCFullYear() - 10}-01-01`; assert.equal((await POST(req('/d', s, { ...ok, born: child }))).status, 400); assert.equal((await row()).born, null, 'nothing is kept about a child');
   assert.equal((await POST(req('/d', {}, ok))).status, 401);
   assert.equal((await POST(req('/d', s, ok))).status, 200); const r = await row(); assert.deepEqual([r.name, r.gender, r.born], ['Ravi b Kumar', 'unsaid', '1990-02-28']); assert.equal((await who(jarOf(s))).user!.joined, true);
+  assert.equal((await who(jarOf(s))).user!.username, 'ravi_k'); const s2 = { nirin_session: (await google('ravi2', {})).session };
+  const taken = await POST(req('/d', s2, { ...ok, username: 'RAVI_K' })); assert.equal(taken.status, 400); assert.match((await taken.json()).error, /taken/); assert.equal((await who(jarOf(s2))).user!.joined, false);
+  const ask = async (c: any, u: string) => (await (await import('../app/api/me/username/route')).GET(req(`/api/me/username?u=${u}`, c))).json();
+  assert.match((await ask(s2, 'Ravi_K')).problem, /taken/); assert.equal((await ask(s, 'ravi_k')).problem, null, 'your own is fine'); assert.equal((await ask(s2, 'ravi_two')).problem, null);
   process.env.GOOGLE_PROFILE = 'on';
   person = { birthdays: [{ date: { month: 3, day: 4 } }, { date: { year: 1988, month: 3, day: 4 } }], genders: [{ value: 'female' }] };
   const m = (await who(jarOf({ nirin_session: (await google('meera', {})).session }))); const [u] = await q(`select gender, to_char(born,'YYYY-MM-DD') as born from users where id=$1`, [m.id]);

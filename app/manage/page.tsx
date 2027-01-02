@@ -41,11 +41,14 @@ export default async function Manage({ searchParams }: { searchParams: Promise<{
       </main>
     );
   }
-  const [topics, sources, items, [run]] = await Promise.all([
+  const [topics, sources, items, posts, [run]] = await Promise.all([
     q<Topic>('select * from topics where owner is null order by id'),
     q<Source>('select * from sources order by topic_id nulls last, kind, id'),
     q<{ id: number; title: string; url: string; creator: string; platform: Platform; format: Format; score: number; topic: string }>(
       `select i.id, i.title, i.url, i.creator, i.platform, i.format, i.score, t.name as topic from items i join topics t on t.id=i.topic_id where status='published' order by i.created_at desc, i.id desc limit 40`),
+    q<{ id: number; title: string; url: string; state: string; username: string; person: string; photo: string; topic: string; reports: number }>(
+      `select i.id, i.title, i.url, s.state, u.username, u.id as person, u.photo, t.name as topic, (select count(*)::int from reports r where r.item_id=i.id) as reports from shares s join items i on i.id=s.item_id join users u on u.id=s.visitor join topics t on t.id=s.topic_id
+       order by (s.state='held') desc, s.created_at desc limit 60`),
     q<{ summary: string; started_at: Date; finished_at: Date | null }>('select * from runs order by id desc limit 1'),
   ]);
   const h = await headers();
@@ -63,6 +66,16 @@ export default async function Manage({ searchParams }: { searchParams: Promise<{
         <p>Runs by itself three times a day, and empty topics fill on their own. You do not need the button. {run ? `Last run ${new Date(run.started_at).toUTCString()}: ${run.summary}` : 'It has not run yet.'}</p>
         <form action={act.runNow}><Submit busy="Collecting, this can take a few minutes">Collect now</Submit></form>
         <ul className="keys">{KEYS.map(([k, what, without]) => <li key={k} data-ok={!!process.env[k]}><strong>{what}</strong> {process.env[k] ? 'is connected' : <>is not connected, so {without}. Add <code>{k}</code></>}</li>)}</ul>
+      </section>
+
+      <section>
+        <h2>Shared by people</h2>
+        <p>Anything reported by three people is hidden until you decide. Look at the ones marked Hidden first.</p>
+        <ul className="rows">{posts.map((p) => (
+          <li key={`${p.id} ${p.person}`}><div><a href={p.url} target="_blank" rel="noopener">{p.title}</a><span>@{p.username}, {p.topic}</span>
+            <span className={p.reports ? 'bad' : ''}>{{ on: 'Showing', held: 'Hidden after reports', cleared: 'Kept by you', removed: 'Taken down' }[p.state]}{p.reports ? `, ${p.reports} reports` : ''}</span></div>
+            <form><input type="hidden" name="id" value={p.id} /><input type="hidden" name="person" value={p.person} />{p.state !== 'removed' && <button formAction={act.takeDown}>Take down</button>}{p.state !== 'cleared' && p.state !== 'removed' && p.reports > 0 && <button formAction={act.keepUp}>Keep</button>}{p.photo && <button formAction={act.clearPicture}>Remove picture</button>}</form></li>))}
+          {!posts.length && <li>Nobody has shared anything yet.</li>}</ul>
       </section>
 
       <section>

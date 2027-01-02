@@ -3,6 +3,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ago } from '@/lib/ago';
 import { send } from '@/lib/send';
 import { PLATFORMS, type FeedItem } from '@/lib/types';
+import { Audience, SharedBy } from './Audience';
+import { Face } from './Face';
 import { Icon } from './Icons';
 import type { Sound } from './Player';
 
@@ -25,15 +27,13 @@ type Props = { item: FeedItem; n: number; active: boolean; near: boolean; sound:
 export const Slide = memo(function Slide({ item, n, active, near, sound, hear, plain, last }: Props) {
   const [vote, setVote] = useState(item.vote);
   const [saved, setSaved] = useState(item.saved);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(''), [sheet, setSheet] = useState<'audience' | 'by' | ''>(''), [posted, setPosted] = useState(item.posted);
   useEffect(() => { if (note) { const t = setTimeout(() => setNote(''), 2600); return () => clearTimeout(t); } }, [note]);
 
   const react = async (next: { vote: number; saved: boolean }, undo: () => void) => { try { await send('/api/react', { id: item.id, ...next }); } catch (e) { undo(); setNote((e as Error).message); } };
   const cast = (v: number) => { const was = vote, now = was === v ? 0 : v; setVote(now); if (now) setNote(now > 0 ? 'More like this' : 'Less like this'); react({ vote: now, saved }, () => setVote(was)); };
-  const keep = () => { const was = saved; setSaved(!was); setNote(was ? 'Removed from Library' : 'Saved to Library'); react({ vote, saved: !was }, () => setSaved(was)); };
-  const share = async () => {
-    try { if (navigator.share) await navigator.share({ title: item.title, url: item.url }); else { await navigator.clipboard.writeText(item.url); setNote('Link copied'); } } catch { /* closed without sharing */ }
-  };
+  const keep = () => { const was = saved; setSaved(!was); setNote(was ? 'Removed from Library' : 'Saved. Only you can see it'); if (was) setPosted(false); react({ vote, saved: !was }, () => setSaved(was)); };
+  const by = item.shared_by;
 
   const yt = item.platform === 'youtube', short = yt && item.format === 'short';
   const src = embedUrl(item, yt);
@@ -51,6 +51,8 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
       )}
       <footer className="foot">
         {!reads && short && <h2>{item.title}</h2>}
+        {by && (by.mine ? <p className="by"><Face photo={by.photo} size={22} /><span>Shared by you</span></p>
+          : <button className="by" onClick={() => setSheet('by')} aria-haspopup="dialog"><Face photo={by.photo} size={22} /><span>Shared by <strong>@{by.username}</strong>{by.more > 0 && ` and ${by.more} ${by.more === 1 ? 'other' : 'others'}`}</span></button>)}
         <p className="owner">{item.creator_url ? <a href={item.creator_url} target="_blank" rel="noopener">{item.creator}</a> : <strong>{item.creator}</strong>}
           <span role="status" suppressHydrationWarning>{note || (yt && sound === 'blocked' ? 'Tap the video for sound' : last ? 'You are all caught up' : `${site(item)}, ${ago(item.published_at)}`)}</span></p>
         <div className="acts">
@@ -59,9 +61,11 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
           <button onClick={() => cast(1)} aria-pressed={vote === 1} aria-label="More like this"><Icon name="up" fill={vote === 1} /></button>
           <button onClick={() => cast(-1)} aria-pressed={vote === -1} aria-label="Less like this"><Icon name="up" flip fill={vote === -1} /></button>
           <button onClick={keep} aria-pressed={saved} aria-label="Save"><Icon name="library" fill={saved} /></button>
-          {!inGmail(item) && <button onClick={share} aria-label="Share"><Icon name="share" /></button>}
+          {!inGmail(item) && <button onClick={() => setSheet('audience')} aria-pressed={posted} aria-haspopup="dialog" aria-label="Share"><Icon name="share" /></button>}
         </div>
       </footer>
+      {sheet === 'audience' && <Audience id={item.id} title={item.title} url={item.url} onDone={(s) => { setPosted(s); if (s) setSaved(true); setNote(s ? 'Shared with everyone' : 'Only you can see it'); }} onClose={() => setSheet('')} />}
+      {sheet === 'by' && by && <SharedBy id={item.id} username={by.username} onDone={setNote} onClose={() => setSheet('')} />}
     </article>
   );
 }, (a, b) => a.item === b.item && a.n === b.n && a.active === b.active && a.near === b.near && a.last === b.last && a.sound === b.sound && a.plain === b.plain);

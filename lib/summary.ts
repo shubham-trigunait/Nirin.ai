@@ -66,7 +66,7 @@ Reply with only a JSON array of strings.`;
 export async function summarise(bodies: Map<number, string>, only?: number[]): Promise<number> {
   if (!process.env.ANTHROPIC_API_KEY) return 0;
   const queue = await q<{ id: number; title: string; url: string; format: string; platform: string }>(
-    `select id, title, url, format, platform from items where (case when $1::text is null then status in ('published', 'private', 'mail') else status in ('published', 'found', 'rejected') and id in (select value::int from jsonb_array_elements_text($1::text::jsonb)) end) and summary_by is null and format in ('article','video','podcast') and platform in ('web','youtube','email')
+    `select id, title, url, format, platform from items where (case when $1::text is null then status in ('published', 'private', 'mail') else status in ('published', 'found', 'rejected', 'private') and id in (select value::int from jsonb_array_elements_text($1::text::jsonb)) end) and summary_by is null and format in ('article','video','podcast') and platform in ('web','youtube','email')
      order by (status = 'private'), published_at desc limit ${PER_RUN}`, [only ? JSON.stringify(only) : null]);
   const stopAt = Date.now() + 110_000;
   let done = 0;

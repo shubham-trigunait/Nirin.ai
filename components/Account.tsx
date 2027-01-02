@@ -15,7 +15,7 @@ export function Account({ name, ways, google, email, phone }: { name: string | n
       <p>Signed in{name ? <> as <strong>{name}</strong></> : ''}.</p>
       <ul className="ways">{ways.map((w) => <li key={w.provider + w.label}><small>{{ google: 'Google', email: 'Email', phone: 'Mobile' }[w.provider]}</small>{w.label}</li>)}</ul>
       {(addGoogle || addEmail || (phone && !has('phone'))) && <SignIn adding google={addGoogle} email={addEmail} phone={phone && !has('phone')} />}
-      <Link className="pill" href="/welcome">Change my details</Link>
+      <Link className="pill" href="/welcome">Edit my profile</Link>
       <div className="btns"><button className="link" onClick={() => out(false)}>Sign out</button><button className="link" onClick={() => out(true)}>Sign out everywhere</button></div>
       {note && <p className="note bad" role="alert">{note}</p>}
     </>

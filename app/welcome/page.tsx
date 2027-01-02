@@ -12,6 +12,6 @@ export const dynamic = 'force-dynamic';
 export default async function Page() {
   const { user } = await who(await cookies());
   if (!user) redirect('/signin');
-  const [u] = await q<{ name: string; gender: string; born: string | null; city: string; country: string }>(`select name, gender, to_char(born, 'YYYY-MM-DD') as born, city, country from users where id=$1`, [user.id]);
+  const [u] = await q<{ name: string; gender: string; born: string | null; city: string; country: string; username: string; photo: string }>(`select name, gender, to_char(born, 'YYYY-MM-DD') as born, city, country, coalesce(username, '') as username, photo from users where id=$1`, [user.id]);
   return <div className="app"><main className="start"><Details now={{ ...u, born: u.born ?? '' }} joined={user.joined} /></main></div>;
 }

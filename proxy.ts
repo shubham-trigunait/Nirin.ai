@@ -18,6 +18,7 @@ export function proxy(req: NextRequest) {
     try { ours = !!origin && new URL(origin).host === req.headers.get('host'); } catch { /* not an address */ }
     if (!ours || (site && site !== 'same-origin')) return NextResponse.json({ error: 'That request did not come from Nirin' }, { status: 403 });
   }
+  if (req.nextUrl.pathname.startsWith('/api/photo/')) return NextResponse.next(); // says itself how long it may be kept
   if (api) { const res = NextResponse.next(); res.headers.set('cache-control', 'private, no-store'); return res; }
   const nonce = randomBytes(18).toString('base64'), csp = policy(nonce), headers = new Headers(req.headers);
   headers.set('x-nonce', nonce); headers.set('content-security-policy', csp); // Next puts the code on its own scripts

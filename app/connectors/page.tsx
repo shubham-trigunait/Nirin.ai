@@ -4,7 +4,6 @@ import { Connectors as List, type Linked } from '@/components/Connectors';
 import { Icon } from '@/components/Icons';
 import { Shell } from '@/components/Shell';
 import { ago } from '@/lib/ago';
-import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { connections, isStuck, mayConnect, MOST, ready } from '@/lib/connect';
 import { q } from '@/lib/db';
 import { me } from '@/lib/me';
@@ -19,7 +18,7 @@ const NOTES: Record<string, string> = {
 
 export default async function Connectors({ searchParams }: { searchParams: Promise<{ note?: string }> }) {
   const note = NOTES[(await searchParams).note ?? ''];
-  const { visitor } = await me(), env = process.env, may = await mayConnect(visitor);
+  const { visitor, face } = await me(), env = process.env, may = await mayConnect(visitor);
   const [mine, follows] = await Promise.all([connections(visitor),
     q<{ platform: string; handle: string; label: string }>(`select platform, handle, label from follows where visitor=$1 and via <> 'hidden' order by label`, [visitor])]);
   const linked: Linked[] = mine.map((c) => ({ id: c.id, platform: c.platform, name: c.name, found: c.found, state: isStuck(c) ? 'problem' : (c.state as 'working'), when: c.synced_at ? ago(new Date(c.synced_at).toISOString()) : '' }));
@@ -31,7 +30,7 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
     { id: 'linkedin', name: 'LinkedIn', icon: 'work', account: false, ready: false, thing: 'post', field: 'Link to a post', on: true, about: 'Paste a link to a post and it is saved to your Library. LinkedIn does not share feeds.' },
   ];
   return (
-    <Shell at="/connectors" name={APP_NAME} tagline={TAGLINE}>
+    <Shell at="/connectors" face={face}>
       <main className="page">
         <h1>Connectors</h1>
         {note && <p className="notice" role="status">{note}</p>}

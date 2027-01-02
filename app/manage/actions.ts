@@ -69,4 +69,12 @@ export async function removeTopic(f: FormData) {
   await q('delete from topics where id=$1 and owner is null', [num(f, 'id')]);
   say('Topic removed. Its items no longer appear in the feed.');
 }
+/** Takes down something a person shared, for good, or keeps it after reports. */
+export async function takeDown(f: FormData) { await requireAdmin(); await q(`update shares set state='removed' where item_id=$1`, [num(f, 'id')]); say('Taken down. It cannot be shared again.'); }
+export async function keepUp(f: FormData) { await requireAdmin(); await q(`update shares set state='cleared' where item_id=$1 and state in ('on', 'held')`, [num(f, 'id')]); say('Kept. Reports no longer hide it.'); }
+export async function clearPicture(f: FormData) {
+  await requireAdmin();
+  const who = String(f.get('person') ?? '').slice(0, 60);
+  await q('delete from photos where user_id=$1', [who]); await q(`update users set photo='' where id=$1`, [who]); say('Picture removed.');
+}
 export async function hideItem(f: FormData) { await requireAdmin(); await q(`update items set status='hidden' where id=$1`, [num(f, 'id')]); say('Item hidden. It will not be collected again.'); }

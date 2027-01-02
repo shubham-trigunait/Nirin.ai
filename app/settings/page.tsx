@@ -5,7 +5,6 @@ import { Knows } from '@/components/Knows';
 import { Shell } from '@/components/Shell';
 import { Topics } from '@/components/Topics';
 import { googleReady, phoneReady, signInReady } from '@/lib/account';
-import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { q } from '@/lib/db';
 import { emailReady } from '@/lib/mailer';
 import { me } from '@/lib/me';
@@ -14,11 +13,11 @@ import { MOST_OWN, ownReady, ownTopics } from '@/lib/own';
 export const metadata: Metadata = { title: 'Settings' };
 export const dynamic = 'force-dynamic';
 export default async function Settings({ searchParams }: { searchParams: Promise<{ note?: string }> }) {
-  const { visitor, user, profile, status } = await me(), taken = (await searchParams).note === 'taken';
+  const { visitor, face, user, profile, status } = await me(), taken = (await searchParams).note === 'taken';
   const ways = user ? await q<{ provider: string; label: string }>('select provider, label from identities where user_id=$1 order by created_at', [user.id]) : [];
   const topics = await q<{ id: number; name: string; color: string }>('select id, name, color from topics where owner is null order by lower(name)');
   return (
-    <Shell at="/settings" name={APP_NAME} tagline={TAGLINE}>
+    <Shell at="/settings" face={face}>
       <main className="page">
         <h1>Settings</h1>
         {taken && <p className="notice" role="status">That Google account already belongs to another Nirin account.</p>}
