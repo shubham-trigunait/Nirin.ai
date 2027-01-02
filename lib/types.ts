@@ -35,6 +35,10 @@ export type Candidate = {
   sourceTopicId?: number | null;
   /** Full text from the feed or video description, used for the summary and then dropped. */
   body?: string;
+  /** How often a video was watched, where the platform says. */
+  views?: number;
+  /** Older, and still worth watching. Kept out of the usual age limits. */
+  lasting?: boolean;
   /** Set when the platform itself marks the item as adult. */
   adult?: boolean;
 };

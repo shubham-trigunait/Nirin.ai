@@ -25,6 +25,6 @@ test('every topic has a Shorts search and all of them fit the daily limit', () =
   const all = [...DEFAULT_TOPICS, ...MORE_TOPICS], names = all.map((t) => t.name);
   for (const n of Object.keys(SHORTS)) assert.ok(names.includes(n), n);
   for (const t of all) assert.ok(SHORTS[t.name] || t.sources.some(([k]) => k === 'yt_shorts'), t.name);
-  assert.ok((Object.keys(SHORTS).length + all.flatMap((t) => t.sources).filter(([k]) => /^yt_(shorts|videos)$/.test(k)).length) * 2 <= 90);
+  assert.ok((Object.keys(SHORTS).length + all.flatMap((t) => t.sources).filter(([k]) => /^yt_(shorts|videos)$/.test(k)).length) + all.length * 2 <= 92);
   assert.ok(!/'/.test(Object.values(SHORTS).join()), 'they go into SQL');
 });

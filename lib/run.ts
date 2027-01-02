@@ -2,6 +2,7 @@ import { admit, votes } from './admit';
 import { classify, PUBLISH_AT } from './classify';
 import { syncAll } from './connect';
 import { q } from './db';
+import { explore, maySearch } from './explore';
 import * as ig from './sources/instagram';
 import * as web from './sources/web';
 import * as x from './sources/x';
@@ -13,10 +14,11 @@ import { SOURCE_KINDS, type Candidate, type Source, type Topic } from './types';
 const THIN = 5; // a topic with fewer items than this is named in the daily report
 const MAX_NEW = Number(process.env.MAX_NEW_PER_RUN || 240);
 
-/** YouTube allows 100 searches a day, so each of ours waits half a day before it runs again. */
-const due = (s: Source) => !['yt_shorts', 'yt_videos'].includes(s.kind) || !s.last_run || +new Date(s.last_run) < Date.now() - 10 * 3600_000;
+/** YouTube allows 100 searches a day, and most of them look through older videos (explore.ts), so each of these runs once a day. */
+const due = (s: Source) => !['yt_shorts', 'yt_videos'].includes(s.kind) || !s.last_run || +new Date(s.last_run) < Date.now() - 20 * 3600_000;
 
-function gather(s: Source): Promise<Candidate[]> {
+async function gather(s: Source): Promise<Candidate[]> {
+  if (['yt_shorts', 'yt_videos'].includes(s.kind) && !(await maySearch())) throw new Error('YouTube searches for today are used up');
   switch (s.kind) {
     case 'yt_shorts': return yt.search(s.value, 'short');
     case 'yt_videos': return yt.search(s.value, 'medium');
@@ -106,7 +108,7 @@ export async function topUp(most = 7): Promise<void> {
   const thin = await q<{ id: number }>(`select id from topics t where owner is null and (checked_at is null or checked_at < now() - interval '12 hours')
     and ${wanting()} order by checked_at nulls first, id limit ${most}`);
   const mine = thin.length ? await emptyOnes(thin.map((t) => t.id)) : [];
-  if (mine.length) await fill(mine);
+  if (mine.length) await fill(mine); else await explore(4, 60_000);
   await resort();
 }
 export async function fill(ids: number[]): Promise<void> {

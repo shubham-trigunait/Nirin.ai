@@ -1,4 +1,4 @@
 {
   "regions": ["dub1"],
-  "crons": [{ "path": "/api/collect", "schedule": "17 0 * * *" }, { "path": "/api/collect", "schedule": "47 6 * * *" }, { "path": "/api/collect", "schedule": "47 12 * * *" }, { "path": "/api/grow", "schedule": "17 1 * * *" }]
+  "crons": [{ "path": "/api/collect", "schedule": "17 0 * * *" }, { "path": "/api/collect", "schedule": "47 6 * * *" }, { "path": "/api/collect", "schedule": "47 12 * * *" }, { "path": "/api/grow", "schedule": "17 1 * * *" }, { "path": "/api/explore", "schedule": "17 3 * * *" }]
 }

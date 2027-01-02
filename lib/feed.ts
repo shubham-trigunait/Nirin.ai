@@ -25,6 +25,7 @@ type Ask = { visitor: string; profile: Profile; filters?: Filters; exclude?: num
 
 /**
  * Order: usefulness, votes, what the person told us and who they follow, where they live, minus age and what they have already seen.
+ * Older videos that are still worth watching (lib/explore.ts) age from the day Nirin found them, and slowly.
  * A topic added in the last few days comes first, with its best unseen items, and stays a little ahead after that. No topic can crowd out the others.
  * Only topics they chose are included. What was found for a topic someone added (finds) is matched to its owner here, and shown to nobody else. Repeats from one creator are pushed down.
  * What someone finishes, saves, shares and skips moves a post by at most 25 points (lib/taste.ts), so a usefulness score still decides what is good.
@@ -52,7 +53,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
            + greatest(-25, least(25, coalesce(greatest((liked.by->'topics'->>(i.topic_id::text))::real, (liked.by->'topics'->>(i.topic2::text))::real), 0) + coalesce((liked.by->'creators'->>lower(i.creator))::real, 0) + coalesce((liked.by->'formats'->>(i.platform || '/' || i.format))::real, 0)
                + greatest(-8, least(8, coalesce((select sum(g.value::real) from jsonb_each_text(liked.by->'tags') g where position(' ' || g.key || ' ' in i.tags) > 0), 0)))))
            + case when i.created_at > (liked.by->>'last')::timestamptz then 6 else 0 end
-           - 1.5 * extract(epoch from now() - greatest(i.published_at, sh.at)) / 86400 as heat,
+           - case when i.lasting then 6 + least(20, 0.4 * extract(epoch from now() - greatest(i.created_at, sh.at)) / 86400) else 1.5 * extract(epoch from now() - greatest(i.published_at, sh.at)) / 86400 end as heat,
          coalesce(f.id, case when shown.second then t2.id end, case when by.own then sh.topic_id end, t.id) as under,
          case when f.id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then f.id when t.id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then t.id when t2.id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then t2.id when sh.topic_id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then sh.topic_id end as novel,
          case when sh.username is not null then json_build_object('username', sh.username, 'photo', sh.photo, 'mine', sh.mine, 'more', sh.n - 1) end as shared_by, sh.username as sharer, sh.at as shared_at,

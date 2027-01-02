@@ -1,6 +1,6 @@
 /**
  * One search for YouTube Shorts per topic, besides those in defaults.ts. Worded to find explanations rather than clips.
- * YouTube allows 100 searches a day for the whole app. Each runs at most twice a day (see due() in run.ts), so keep all searches together under 45.
+ * YouTube allows 100 searches a day for the whole app. Each runs once a day (see due() in run.ts), and explore.ts needs two per topic, so keep these together under 38.
  */
 export const SHORTS: Record<string, string> = {
   Consulting: 'consulting case interview framework explained', Marketing: 'marketing strategy example explained', 'Venture capital': 'venture capital explained for founders',

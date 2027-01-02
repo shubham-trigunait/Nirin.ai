@@ -17,7 +17,7 @@ export function seconds(iso: string): number {
 export async function videosById(ids: string[], token?: Token): Promise<Candidate[]> {
   const out: Candidate[] = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const data = await call('videos', { part: 'snippet,contentDetails,status', id: ids.slice(i, i + 50).join(','), maxResults: '50' }, token);
+    const data = await call('videos', { part: 'snippet,contentDetails,status,statistics', id: ids.slice(i, i + 50).join(','), maxResults: '50' }, token);
     for (const v of data.items ?? []) {
       const len = seconds(v.contentDetails?.duration);
       if (!len || v.status?.embeddable === false || v.snippet.liveBroadcastContent !== 'none') continue;
@@ -30,18 +30,18 @@ export async function videosById(ids: string[], token?: Token): Promise<Candidat
         title: decode(v.snippet.title), excerpt: clip((v.snippet.description ?? '').replace(/\s+/g, ' ').trim(), 280),
         creator: decode(v.snippet.channelTitle), creatorUrl: `https://www.youtube.com/channel/${v.snippet.channelId}`,
         thumb: (t.maxres ?? t.standard ?? t.high ?? t.medium)?.url ?? null, publishedAt: v.snippet.publishedAt,
-        body: (v.snippet.description ?? '').slice(0, 6000),
+        body: (v.snippet.description ?? '').slice(0, 6000), views: Number(v.statistics?.viewCount) || 0,
       });
     }
   }
   return out;
 }
 
-export async function search(query: string, duration: 'short' | 'medium', token?: Token): Promise<Candidate[]> {
-  const after = new Date(Date.now() - 45 * 86400_000).toISOString();
+export async function search(query: string, duration: 'short' | 'medium', token?: Token, when?: { after: string; before: string }): Promise<Candidate[]> {
+  const after = when?.after ?? new Date(Date.now() - 45 * 86400_000).toISOString();
   const data = await call('search', {
     part: 'id', type: 'video', q: query, videoDuration: duration, videoEmbeddable: 'true',
-    order: 'relevance', publishedAfter: after, maxResults: '25', safeSearch: 'strict', relevanceLanguage: 'en',
+    order: 'relevance', publishedAfter: after, ...(when && { publishedBefore: when.before }), maxResults: '25', safeSearch: 'strict', relevanceLanguage: 'en',
   }, token);
   const found = await videosById((data.items ?? []).map((i: any) => i.id.videoId).filter(Boolean), token);
   return duration === 'short' ? found.filter((v) => v.format === 'short') : found;
@@ -61,6 +61,16 @@ export async function channel(value: string): Promise<Candidate[]> {
   if (!uploads) throw new Error('No channel found with that handle or ID');
   const list = await call('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: '15' });
   return videosById((list.items ?? []).map((i: any) => i.contentDetails.videoId));
+}
+
+/** Up to a hundred uploads of one channel, newest first. */
+export async function uploads(id: string): Promise<Candidate[]> {
+  const ids: string[] = []; let page = '';
+  for (let n = 0; n < 2; n++) {
+    const list = await call('playlistItems', { part: 'contentDetails', playlistId: `UU${id.slice(2)}`, maxResults: '50', ...(page && { pageToken: page }) });
+    ids.push(...(list.items ?? []).map((i: any) => i.contentDetails.videoId)); page = list.nextPageToken ?? ''; if (!page) break;
+  }
+  return videosById([...new Set(ids)]);
 }
 
 /** Newest uploads of many channels. A channel's uploads playlist is its ID with UU in place of UC. */

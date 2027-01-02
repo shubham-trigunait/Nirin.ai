@@ -262,6 +262,14 @@ alter table views add column if not exists stay real;
 alter table views add column if not exists useful boolean;
 `;
 
+/** Seventeenth upgrade: older videos that are still worth watching, and when each topic was last looked through for them. */
+const UPGRADE_17 = `
+select pg_advisory_xact_lock(7357);
+alter table items add column if not exists lasting boolean not null default false;
+alter table topics add column if not exists explored int not null default 0;
+alter table topics add column if not exists explored_at timestamptz;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -342,6 +350,8 @@ async function init(): Promise<Runner> {
   if (!shorts) await db.exec(UPGRADE_15);
   const [{ tasted }] = await db.query(`select exists (select 1 from information_schema.columns where table_schema='public' and table_name='views' and column_name='useful') as tasted`);
   if (!tasted) await db.exec(UPGRADE_16);
+  const [{ explores }] = await db.query(`select exists (select 1 from information_schema.columns where table_schema='public' and table_name='topics' and column_name='explored_at') as explores`);
+  if (!explores) await db.exec(UPGRADE_17);
   return db;
 }
 
