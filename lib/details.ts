@@ -1,4 +1,4 @@
-import { cleanUsername, usernameProblem } from './people';
+import { cleanUsername, usernameProblem } from './username';
 
 export const GENDERS: Record<string, string> = { female: 'Female', male: 'Male', other: 'Another gender', unsaid: 'Prefer not to say' };
 /** India's data protection law treats everyone under 18 as a child and bars tracking them, which a personal feed does. */

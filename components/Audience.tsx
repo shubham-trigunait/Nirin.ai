@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { send } from '@/lib/send';
 import { Icon } from './Icons';
 
-type Now = { topics: { id: number; name: string; color: string }[]; shared: boolean; to: 'all' | 'topic' | null; held: boolean; topic: number | null };
+type Now = { /** Their username, shown before they share for the first time. */ as: string; topics: { id: number; name: string; color: string }[]; shared: boolean; to: 'all' | 'topic' | null; held: boolean; topic: number | null };
 type To = 'me' | 'all' | 'topic';
 /** Who can see a saved item: only the person, all of Nirin, or the people who follow a topic. Also passes the link to another app. */
 export function Audience({ id, title, url, onDone, onClose }: { id: number; title: string; url?: string; onDone: (shared: boolean) => void; onClose: () => void }) {
@@ -30,7 +30,7 @@ export function Audience({ id, title, url, onDone, onClose }: { id: number; titl
           {choice('topic', 'People who follow a topic', 'In the feed of those who chose it')}
           {now.held && <p className="tiny">This one was reported and is not shown to others.</p>}
           {to === 'topic' && <><div className="topics">{now.topics.map((t) => <button key={t.id} type="button" aria-pressed={topic === t.id} onClick={() => setTopic(t.id)} style={{ '--c': t.color } as React.CSSProperties}><span>{t.name}</span></button>)}</div></>}
-          {to !== 'me' && <p className="tiny">Your username and picture are shown with it, and it is added to your profile.</p>}
+          {to !== 'me' && <p className="tiny">Shared as <strong>@{now.as}</strong>, with your picture, and added to your profile. <a href="/welcome">Change</a></p>}
         </>}
         {!now && !note && <p role="status">Loading</p>}
         <div className="sheetend">

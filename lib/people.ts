@@ -1,17 +1,19 @@
-import { looksAdult } from './safety';
+import { q } from './db';
+import { invent } from './names';
+import { usernameProblem } from './username';
+export { cleanUsername, usernameProblem } from './username';
 
 /** What others can see of a person: a username they chose, and a picture if they added one. Never their name, age or anything else. */
 export type Face = { username: string; photo: string };
 
-const TAKEN = /^(admin\w*|administrator|nirin\w*|support|help|official\w*|moderator|mod|staff|team|system|root|security|about|settings|api|me|you|everyone|nobody|anonymous|deleted|null|undefined)$/;
-export const cleanUsername = (raw: unknown) => String(raw ?? '').normalize('NFKC').trim().replace(/^@/, '').toLowerCase().slice(0, 40);
-/** What is wrong with a username, or null. Whether someone else has it is checked separately. */
-export function usernameProblem(u: string): string | null {
-  if (!u) return 'Choose a username';
-  if (u.length < 3 || u.length > 20) return 'Use 3 to 20 characters';
-  if (!/^[a-z][a-z0-9_]*$/.test(u)) return 'Start with a letter. Use only letters, numbers and _';
-  if (TAKEN.test(u) || looksAdult(u, u.replace(/[\d_]+/g, ' '))) return 'That username is not available';
-  return null;
+/** Gives someone a made-up username if they have none. What they chose themselves is never touched. */
+export async function named(id: string): Promise<string> {
+  for (let i = 0; i < 12; i++) {
+    const u = invent(); if (usernameProblem(u)) continue;
+    await q('update users set username=$2 where id=$1 and username is null and not exists (select 1 from users where lower(username)=$2)', [id, u]).catch(() => { /* someone took it at that moment: try another */ });
+    const [now] = await q<{ username: string | null }>('select username from users where id=$1', [id]); if (!now || now.username) return now?.username ?? '';
+  }
+  return '';
 }
 
 const MOST = 150_000;

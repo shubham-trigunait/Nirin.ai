@@ -14,13 +14,13 @@ const no = (error: string) => NextResponse.json({ error }, { status: 400 });
 export async function GET(req: NextRequest) {
   const shut = await busy(req, 'post', 300) ?? await member(req); if (shut) return shut;
   const id = Number(req.nextUrl.searchParams.get('id')); if (!whole(id)) return no('Invalid request');
-  const visitor = (await who(req.cookies)).id;
+  const { id: visitor, user } = await who(req.cookies);
   const [topics, [mine], [item]] = await Promise.all([
     q<{ id: number; name: string; color: string }>('select id, name, color from topics where owner is null order by lower(name)'),
     q<{ topic_id: number | null; state: string }>('select topic_id, state from shares where item_id=$1 and visitor=$2', [id, visitor]),
     q<{ topic_id: number | null }>(`select topic_id from items where id=$1 and status='published'`, [id])]);
   const shared = !!mine && LIVE.includes(`'${mine.state}'`);
-  return NextResponse.json({ topics, shared, to: !shared ? null : mine.topic_id ? 'topic' : 'all', held: mine?.state === 'held' || mine?.state === 'removed', topic: mine?.topic_id ?? item?.topic_id ?? null });
+  return NextResponse.json({ topics, as: user?.username ?? '', shared, to: !shared ? null : mine.topic_id ? 'topic' : 'all', held: mine?.state === 'held' || mine?.state === 'removed', topic: mine?.topic_id ?? item?.topic_id ?? null });
 }
 export async function POST(req: NextRequest) {
   const shut = await busy(req, 'post', 300) ?? await member(req); if (shut) return shut;
