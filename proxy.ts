@@ -26,4 +26,4 @@ export function proxy(req: NextRequest) {
   res.headers.set('content-security-policy', csp);
   return res;
 }
-export const config = { matcher: ['/((?!_next/static|_next/image|.*\\.(?:png|webp|svg|ico|webmanifest|txt)$).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|.*\\.(?:png|jpg|webp|svg|ico|webmanifest|txt)$).*)'] };

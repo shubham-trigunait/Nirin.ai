@@ -4,9 +4,14 @@ import '@fontsource-variable/hanken-grotesk/wght.css';
 import './globals.css';
 import { APP_NAME } from '@/lib/brand';
 
+const ABOUT = 'Swap doomscrolling for short videos and article summaries picked for your job and interests.';
 export const metadata: Metadata = {
+  metadataBase: new URL('https://nirin.in'),
   title: { default: `${APP_NAME}: scroll something that helps you grow`, template: `%s | ${APP_NAME}` },
-  description: 'The average person scrolls for 42 days a year. Nirin makes it worth something: short videos and article summaries picked for your job and your interests.',
+  description: ABOUT,
+  // What WhatsApp and others show when someone shares a link. The picture is made by design/preview.py.
+  openGraph: { type: 'website', siteName: APP_NAME, url: '/', title: `${APP_NAME}: scroll better`, description: ABOUT, images: [{ url: '/preview.jpg', width: 1200, height: 630, alt: `${APP_NAME}. Scroll better.` }] },
+  twitter: { card: 'summary_large_image' },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#fdfeff', interactiveWidget: 'resizes-content' };
 
