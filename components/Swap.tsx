@@ -16,7 +16,7 @@ const WORK: Post[] = [
     lines: ['A 2022 cyberattack left Expeditors moving freight by hand for weeks.', 'Sorting out the records afterwards was harder than the attack.', 'Decide who runs the manual process before you need it.'] },
   { name: 'Design', color: '#e0794f', title: 'UX research cheat sheet', by: 'Susan Farrell and Maria Rosala, NN/g', url: 'https://www.nngroup.com/articles/ux-research-cheat-sheet',
     lines: ['Research helps most before the team commits to a solution.', 'Usability testing is the best single way to improve what exists.', 'You do not need every method. Mix a few and vary them.'] },
-  { name: 'Engineering', color: '#4d9a78', title: 'Building shared coding guidelines for AI (and people too)', by: 'Ryan Donovan, Stack Overflow', url: 'https://stackoverflow.blog/2026/12/30/coding-guidelines-for-ai-agents-and-people-too',
+  { name: 'Software', color: '#4d9a78', title: 'Building shared coding guidelines for AI (and people too)', by: 'Ryan Donovan, Stack Overflow', url: 'https://stackoverflow.blog/2026/12/30/coding-guidelines-for-ai-agents-and-people-too',
     lines: ['Coding agents cannot pick up habits your team never wrote down.', 'Spell out naming, errors and logging, with clear examples.', 'Treat each mistake an agent makes as a gap in the guide.'] },
 ];
 const CURIOUS: Post[] = [
@@ -45,10 +45,10 @@ export function Swap() {
       <div className="picks">
         <h3 id="work">I work in</h3><div role="group" aria-labelledby="work">{pills(WORK)}</div>
         <h3 id="curious">I am curious about</h3><div role="group" aria-labelledby="curious">{pills(CURIOUS)}</div>
-        <div className="days" aria-hidden="true">{Array.from({ length: DAYS }, (_, i) => <i key={i} style={{ background: colors[(i * 5 + Math.floor(i / 21)) % colors.length], transitionDelay: `${i * 9}ms` }} />)}</div>
+        <div className="days" aria-hidden="true">{Array.from({ length: DAYS }, (_, i) => <i key={i} style={{ backgroundColor: colors[(i * 5 + Math.floor(i / 21)) % colors.length], transitionDelay: `${i * 9}ms` }} />)}</div>
         <p className="tiny">Your {DAYS} days, filled with {on.length === 1 ? on[0].toLowerCase() : `${on.slice(0, -1).join(', ').toLowerCase()} and ${on.at(-1)!.toLowerCase()}`}.</p>
       </div>
-      <article className="sample" aria-live="polite" style={{ '--c': post.color } as React.CSSProperties}>
+      <article className="sample glass" aria-live="polite" style={{ '--c': post.color } as React.CSSProperties}>
         <h3>{post.title}</h3>
         <ul>{post.lines.map((l) => <li key={l}>{l}</li>)}</ul>
         <p>{post.by}</p>

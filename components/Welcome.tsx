@@ -2,20 +2,18 @@ import Link from 'next/link';
 import { googleReady, phoneReady } from '@/lib/account';
 import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { emailReady } from '@/lib/mailer';
-import { Avatar } from './Icons';
 import { SignIn } from './SignIn';
 
-/** The first thing everyone sees. Nothing else opens until they have signed up. */
+/** The short way in, for people who come back. Newcomers see Landing.tsx first. */
 export function Welcome({ note }: { note?: string }) {
   return (
-    <div className="app"><main className="start">
-      <Avatar size={120} />
+    <div className="land alone"><main><section className="join"><div className="glass">
+      <Link href="/" className="orb" aria-label={`About ${APP_NAME}`}><img src="/nirin.webp" width={320} height={320} alt="" /></Link>
       <h1>{APP_NAME}</h1>
       <p>{TAGLINE}</p>
-      <p>I find the best videos and articles on your topics and sum each one up in a few lines.</p>
       {note && <p className="notice" role="status">{note}</p>}
       <SignIn google={googleReady()} email={emailReady()} phone={phoneReady()} />
       <p className="tiny">New here or coming back, it is the same button. <Link href="/about#privacy">How we use your data</Link></p>
-    </main></div>
+    </div></section></main></div>
   );
 }

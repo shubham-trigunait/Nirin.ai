@@ -21,6 +21,7 @@ export function Landing() {
     <div className="land">
       <header><Link href="/" className="whoami"><Avatar size={36} /><strong>{APP_NAME}</strong></Link><Link className="link" href="/signin">Log in</Link></header>
       <main>
+        <div className="pitch">
         <section className="year">
           <div>
             <h1><span>Start scrolling on 1&nbsp;January.</span> <span>Look up on 12&nbsp;February.</span></h1>
@@ -28,7 +29,7 @@ export function Landing() {
             <p><strong>What if you could fix doomscrolling without quitting the scroll?</strong> {APP_NAME} is a feed of short videos and articles that help you grow, picked for your job and your interests.</p>
             <a className="solid" href="#join">Build my feed</a>
           </div>
-          <figure>
+          <figure className="glass">
             <div role="img" aria-label={`A calendar of one year. The first ${DAYS} days, 1 January to 11 February, are filled in as time spent scrolling.`}>
               {YEAR.map(([m, n]) => <div key={m}><span>{m}</span>{Array.from({ length: n }, (_, i) => <i key={i} data-gone={++day <= DAYS || undefined} />)}</div>)}
             </div>
@@ -48,9 +49,11 @@ export function Landing() {
             <div><dt>A feed that learns your taste</dt><dd>Say what helped and what did not, and {APP_NAME} adjusts. Save the good ones, or share them with people who follow the same topics.</dd></div>
           </dl>
         </section>
+        <p className="reach"><a className="solid" href="#join">Build my feed</a></p>
+        </div>
         <section className="join" id="join">
-          <img src="/nirin.webp" width={320} height={320} alt="" />
-          <div>
+          <div className="glass">
+            <span className="orb"><img src="/nirin.webp" width={320} height={320} alt="" /></span>
             <h2>Hi, I am {APP_NAME}. What would you like to get better at?</h2>
             <p>Sign up, choose your topics, and start scrolling something better.</p>
             <SignIn google={googleReady()} email={emailReady()} phone={phoneReady()} />

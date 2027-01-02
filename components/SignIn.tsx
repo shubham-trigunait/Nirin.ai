@@ -21,7 +21,7 @@ export function SignIn({ google, email, phone, adding }: { google: boolean; emai
   const w = way && WAYS[way];
   return (
     <div className="signin">
-      {!w && google && <a className="solid" href="/api/auth/google">{adding ? 'Add Google' : 'Continue with Google'}</a>}
+      {!w && google && <a className="google" href="/api/auth/google"><img src="/google.svg" width={20} height={20} alt="" />Continue with Google</a>}
       {!w && ways.map((k) => <button key={k} className="pill" onClick={() => setWay(k)}>{adding ? WAYS[k].add : WAYS[k].use}</button>)}
       {w && !sent && (
         <form key="to" onSubmit={(e) => { e.preventDefault(); go({ to: String(new FormData(e.currentTarget).get('to')) }, (r) => { setSent(r.sent); setBusy(false); }); }}>
