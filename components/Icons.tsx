@@ -1,5 +1,5 @@
 const P: Record<string, React.ReactNode> = {
-  menu: <path d="M4 8h16M4 16h10" />, close: <path d="M6 6l12 12M18 6L6 18" />, tune: <path d="M4 7h9m5 0h2M4 17h2m5 0h9M15.500 4.500v5M8.500 14.500v5" />,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" />, menu: <path d="M4 8h16M4 16h10" />, close: <path d="M6 6l12 12M18 6L6 18" />, tune: <path d="M4 7h9m5 0h2M4 17h2m5 0h9M15.500 4.500v5M8.500 14.500v5" />,
   feed: <path d="M7 3h10v18H7zM3 7v10M21 7v10" />, ideas: <path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.500 10.900V15h7v-1.100A6 6 0 0012 3z" />,
   goals: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /></>, library: <path d="M6 3h12v18l-6-5-6 5z" />,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.600 5.600l2.100 2.100m8.600 8.600l2.100 2.100m0-12.800l-2.100 2.100m-8.600 8.600l-2.100 2.100" /></>,

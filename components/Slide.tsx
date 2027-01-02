@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ago } from '@/lib/ago';
 import { send } from '@/lib/send';
@@ -51,8 +52,7 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
       )}
       <footer className="foot">
         {!reads && short && <h2>{item.title}</h2>}
-        {by && (by.mine ? <p className="by"><Face photo={by.photo} size={22} /><span>Shared by you</span></p>
-          : <button className="by" onClick={() => setSheet('by')} aria-haspopup="dialog"><Face photo={by.photo} size={22} /><span>Shared by <strong>@{by.username}</strong>{by.more > 0 && ` and ${by.more} ${by.more === 1 ? 'other' : 'others'}`}</span></button>)}
+        {by && (<div className="by"><Link href={`/u/${by.username}`}><Face photo={by.photo} size={22} /><span>{by.mine ? 'Shared by you' : <>Shared by <strong>@{by.username}</strong>{by.more > 0 && ` and ${by.more} ${by.more === 1 ? 'other' : 'others'}`}</>}</span></Link>{!by.mine && <button onClick={() => setSheet('by')} aria-haspopup="dialog" aria-label={`Report this or hide @${by.username}`}><Icon name="more" /></button>}</div>)}
         <p className="owner">{item.creator_url ? <a href={item.creator_url} target="_blank" rel="noopener">{item.creator}</a> : <strong>{item.creator}</strong>}
           <span role="status" suppressHydrationWarning>{note || (yt && sound === 'blocked' ? 'Tap the video for sound' : last ? 'You are all caught up' : `${site(item)}, ${ago(item.published_at)}`)}</span></p>
         <div className="acts">
@@ -64,7 +64,7 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
           {!inGmail(item) && <button onClick={() => setSheet('audience')} aria-pressed={posted} aria-haspopup="dialog" aria-label="Share"><Icon name="share" /></button>}
         </div>
       </footer>
-      {sheet === 'audience' && <Audience id={item.id} title={item.title} url={item.url} onDone={(s) => { setPosted(s); if (s) setSaved(true); setNote(s ? 'Shared with everyone' : 'Only you can see it'); }} onClose={() => setSheet('')} />}
+      {sheet === 'audience' && <Audience id={item.id} title={item.title} url={item.url} onDone={(s) => { setPosted(s); if (s) setSaved(true); setNote(s ? 'Shared' : 'Only you can see it'); }} onClose={() => setSheet('')} />}
       {sheet === 'by' && by && <SharedBy id={item.id} username={by.username} onDone={setNote} onClose={() => setSheet('')} />}
     </article>
   );

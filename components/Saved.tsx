@@ -16,7 +16,7 @@ export function Saved({ items }: { items: FeedItem[] }) {
             <Link href={`/?open=${i.id}&saved=1`} style={{ '--c': i.color ?? '#D9C5EE' } as React.CSSProperties}>
               {i.thumb ? <img src={i.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <i aria-hidden="true" />}
               <span><strong>{i.title}</strong><small>{FORMATS[i.format]} by {i.creator}</small></span></Link>
-            {i.platform !== 'email' && <button className="pill" data-on={shared || undefined} onClick={() => setOpen(i)} aria-label={`${shared ? 'Shared with everyone' : 'Only me'}. Change who can see ${i.title}`}>{shared ? 'Shared' : 'Share'}</button>}
+            {i.platform !== 'email' && <button className="pill" data-on={shared || undefined} onClick={() => setOpen(i)} aria-label={`${shared ? 'Shared' : 'Only me'}. Change who can see ${i.title}`}>{shared ? 'Shared' : 'Share'}</button>}
           </li>);
       })}</ul>
       {open && <Audience id={open.id} title={open.title} url={open.url} onDone={(s) => setPosted({ ...posted, [open.id]: s })} onClose={() => setOpen(null)} />}

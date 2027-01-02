@@ -188,7 +188,7 @@ create unique index if not exists users_username on users (lower(username));
 create table if not exists photos (id text primary key, user_id text not null unique references users(id) on delete cascade, data text not null);
 create table if not exists shares (
   item_id int not null references items(id) on delete cascade, visitor text not null references users(id) on delete cascade,
-  topic_id int not null references topics(id) on delete cascade, state text not null default 'on', created_at timestamptz not null default now(), primary key (item_id, visitor));
+  topic_id int references topics(id) on delete cascade, state text not null default 'on', created_at timestamptz not null default now(), primary key (item_id, visitor));
 create index if not exists shares_visitor on shares (visitor, created_at);
 create table if not exists reports (
   item_id int not null references items(id) on delete cascade, visitor text not null references users(id) on delete cascade, created_at timestamptz not null default now(), primary key (item_id, visitor));

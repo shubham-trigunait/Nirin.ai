@@ -80,6 +80,21 @@ test('new shares are near the top, and one person cannot fill the feed', async (
   const top = (await feed(P.eve, { limit: 10 })).map((i) => !!i.shared_by); assert.equal(top[0], true); const n = top.filter(Boolean).length; assert.ok(n >= 1 && n <= 5, String(n));
 });
 
+test('sharing with all of Nirin, and what a profile shows', async () => {
+  const { q, con, sci, item, feed } = await ready, { mute, post, unmute, unpost } = await import('../lib/post'), { POST, GET } = await import('../app/api/post/route'); await q('delete from shares'); await q('delete from mutes'); await q('delete from reports');
+  const all = await item('https://www.linkedin.com/feed/update/all', P.asha), one = await item('https://www.linkedin.com/feed/update/one', P.asha), kept = await item('https://www.linkedin.com/feed/update/kept', P.asha);
+  assert.equal((await POST(req('/api/post', 'a', 'POST', { id: all, to: 'all' }))).status, 200); await post(P.asha, one, con);
+  for (const who of [P.ben, P.dev, P.eve]) assert.ok((await feed(who)).some((i) => i.id === all && i.shared_by!.username === 'asha'), 'whatever they follow'); assert.ok(!(await feed(P.dev)).some((i) => i.id === one));
+  assert.equal((await (await GET(req(`/api/post?id=${all}`, 'a'))).json()).to, 'all');
+  const page = async (who: string, person = 'asha', o: any = {}) => (await feed(who, { person, ...o })).map((i) => i.id);
+  await q(`update shares set created_at=now() - interval '1 hour' where item_id=$1`, [all]);
+  assert.deepEqual(await page(P.dev), [one, all], 'everything they share, newest first, even on topics the reader does not follow'); assert.ok(!(await page(P.asha)).includes(kept), 'never what they only saved, even to themselves');
+  assert.deepEqual(await page(P.dev, 'ASHA', { limit: 1, offset: 1 }), [all]); assert.deepEqual(await page(P.dev, 'nobody'), []); assert.deepEqual(await page(P.dev, 'dev'), []);
+  await mute(P.dev, 'asha'); assert.deepEqual(await page(P.dev), []); await unmute(P.dev, 'asha'); assert.equal((await page(P.dev)).length, 2);
+  await q(`update shares set state='held' where item_id=$1`, [one]); assert.deepEqual(await page(P.dev), [all]); await unpost(P.asha, all); assert.deepEqual(await page(P.dev), []);
+  await q('delete from shares'); for (let n = 0; n < 6; n++) { const i = await item(`https://www.linkedin.com/feed/update/t${n}`, P.asha); if (n < 5) await post(P.asha, i, null); else { await assert.rejects(post(P.asha, i, null), /5 a day/); await post(P.asha, i, sci); await assert.rejects(post(P.asha, i, null), /5 a day/, 'nor by changing it later'); } }
+});
+
 /** A tiny picture with a location hidden in it, as phones make them. */
 const jpeg = (w = 320) => Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.from([0xff, 0xe0, 0, 16]), Buffer.alloc(14, 1), Buffer.from([0xff, 0xe1, 0, 22]), Buffer.from('Exif GPS 19.07,72.87'), Buffer.from([0xff, 0xdb, 0, 67]), Buffer.alloc(65, 2), Buffer.from([0xff, 0xc0, 0, 17, 8, 1, 64, w >> 8, w & 255, 3]), Buffer.alloc(9, 3), Buffer.from([0xff, 0xda, 0, 12]), Buffer.alloc(200, 4), Buffer.from([0xff, 0xd9])]);
 test('pictures: checked, cleaned and replaced', async () => {

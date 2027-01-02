@@ -47,7 +47,7 @@ export default async function Manage({ searchParams }: { searchParams: Promise<{
     q<{ id: number; title: string; url: string; creator: string; platform: Platform; format: Format; score: number; topic: string }>(
       `select i.id, i.title, i.url, i.creator, i.platform, i.format, i.score, t.name as topic from items i join topics t on t.id=i.topic_id where status='published' order by i.created_at desc, i.id desc limit 40`),
     q<{ id: number; title: string; url: string; state: string; username: string; person: string; photo: string; topic: string; reports: number }>(
-      `select i.id, i.title, i.url, s.state, u.username, u.id as person, u.photo, t.name as topic, (select count(*)::int from reports r where r.item_id=i.id) as reports from shares s join items i on i.id=s.item_id join users u on u.id=s.visitor join topics t on t.id=s.topic_id
+      `select i.id, i.title, i.url, s.state, u.username, u.id as person, u.photo, coalesce(t.name, 'All of Nirin') as topic, (select count(*)::int from reports r where r.item_id=i.id) as reports from shares s join items i on i.id=s.item_id join users u on u.id=s.visitor left join topics t on t.id=s.topic_id
        order by (s.state='held') desc, s.created_at desc limit 60`),
     q<{ summary: string; started_at: Date; finished_at: Date | null }>('select * from runs order by id desc limit 1'),
   ]);

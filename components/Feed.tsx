@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Face as Person } from '@/lib/people';
 import type { Question } from '@/lib/persona';
 import { send } from '@/lib/send';
@@ -20,11 +20,11 @@ const later = (): Record<string, number> => { try { return JSON.parse(localStora
 type Filters = { format?: string; from?: string };
 type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number } | { kind: 'connect' };
 
-export function Feed({ initial, questions, page, since, face, own, connect }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; face: Person; own: Own[]; connect: boolean }) {
+export function Feed({ initial, questions, page, since, face, own, connect, start = 0, person, back }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; face: Person; own: Own[]; connect: boolean; /** On a profile: the post to open at, whose posts they are, and the way back. */ start?: number; person?: string; back?: string }) {
   const [items, setItems] = useState(initial);
   const [filters, setFilters] = useState<Filters>({});
-  const [active, setActive] = useState(0);
-  const [more, setMore] = useState(true);
+  const [active, setActive] = useState(start);
+  const [more, setMore] = useState(!person);
   const [failed, setFailed] = useState(false);
   const [sound, setSound] = useState<Sound>('off'), [plain, setPlain] = useState(false);
   const player = useRef<PlayerHandle>(null);
@@ -76,6 +76,7 @@ export function Feed({ initial, questions, page, since, face, own, connect }: { 
     return () => clearInterval(t);
   }, [finding.length, items.length, filters, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useLayoutEffect(() => { if (start) box.current?.querySelector(`[data-n="${start}"]`)?.scrollIntoView({ behavior: 'instant' }); }, [start]);
   const now = entries[active];
   useEffect(() => { if (more && !failed && active >= entries.length - 4) load(items, filters); }, [active, entries.length, more, failed, load, items, filters]);
   useEffect(() => {
@@ -116,7 +117,7 @@ export function Feed({ initial, questions, page, since, face, own, connect }: { 
   const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
 
   return (
-    <Shell at="/" face={face} dark={dark} right={<button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
+    <Shell at="/" face={face} dark={dark} back={back} title={person && `@${person}`} right={!person && <button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
       {!!entries.length && (news || finding.length > 0) && (
         <div className="strip" role="status">
           <span>{news ? (news.state === 'ready' ? `${news.name} is ready` : `Nothing good on ${news.name} yet. I will look again tomorrow.`) : `Finding the best on ${finding[0].name}`}</span>
