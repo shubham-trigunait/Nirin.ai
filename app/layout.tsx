@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from 'next';
 import { connection } from 'next/server';
 import '@fontsource-variable/hanken-grotesk/wght.css';
 import './globals.css';
-import { APP_NAME, TAGLINE } from '@/lib/brand';
+import { APP_NAME } from '@/lib/brand';
 
 export const metadata: Metadata = {
-  title: { default: `${APP_NAME}: ${TAGLINE}`, template: `%s | ${APP_NAME}` },
-  description: 'A feed that helps you learn: short videos, article summaries and posts on the topics you choose.',
+  title: { default: `${APP_NAME}: scroll something that helps you grow`, template: `%s | ${APP_NAME}` },
+  description: 'The average person scrolls for 42 days a year. Nirin makes it worth something: short videos and article summaries picked for your job and your interests.',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#fffaf2', interactiveWidget: 'resizes-content' };
 

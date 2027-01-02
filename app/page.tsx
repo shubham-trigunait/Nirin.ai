@@ -1,6 +1,6 @@
 import { Feed } from '@/components/Feed';
 import { Start } from '@/components/Start';
-import { Welcome } from '@/components/Welcome';
+import { Landing } from '@/components/Landing';
 import { signInReady } from '@/lib/account';
 import { connections, mayConnect } from '@/lib/connect';
 import { q } from '@/lib/db';
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export default async function Home({ searchParams }: { searchParams: Promise<{ open?: string; saved?: string }> }) {
   const { open, saved } = await searchParams;
   const { visitor, user, face, profile } = await me(true);
-  if (!user && signInReady()) return <Welcome />;
+  if (!user && signInReady()) return <Landing />;
   if (!profile.started) {
     const all = await q<{ id: number; name: string; color: string }>('select id, name, color from topics where owner is null order by lower(name)');
     return <div className="app"><Start all={all} own={await ownTopics(visitor)} most={MOST_OWN} canAdd={ownReady()} question={unanswered(profile.answers).find((x) => x.id === 'goal') ?? null} /></div>;
