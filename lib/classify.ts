@@ -64,6 +64,7 @@ Topics:
 ${topics.map((t) => `${t.id}: ${t.name}. ${t.description}`).join('\n')}
 
 Scoring: 80+ teaches something specific and usable. 55 to 79 is relevant and worthwhile. Below 55 is vague, clickbait, promotional, off-topic, or routine news such as appointments and minor announcements. Use topic null when none fits.
+Markets: figures on what moved and why, official statistics and how markets work are worthwhile, even when they are about one day. Anything that tells people what to buy, sell or hold, gives price targets, or promises returns scores below 40.
 Also: a second topic when readers of that topic would clearly want it too. For example, a consulting firm's research on banking is Finance and Consulting, and measuring an AI model with statistics is AI and Data and analytics. Use null when one topic is enough.
 Safe: true only if it suits a general audience at work. Anything sexual, graphic, hateful, or about gambling or drugs as entertainment is false. Serious news and education can be safe.
 Tags: up to 5 that clearly apply, from: ${Object.keys(TAGS).join(', ')}.

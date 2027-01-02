@@ -1,6 +1,8 @@
 import { tagByWords } from './classify';
 import { COLORS, DEFAULT_TOPICS, MORE_TOPICS } from './defaults';
 
+const MARKETS = MORE_TOPICS.find((t) => t.name === 'Markets and trading')!;
+
 type Row = Record<string, any>;
 type Runner = { query(sql: string, params?: unknown[]): Promise<Row[]>; exec(sql: string): Promise<void> };
 
@@ -200,6 +202,17 @@ alter table reports enable row level security;
 alter table mutes enable row level security;
 `;
 
+/** Eleventh upgrade: official and market sources, and a topic for markets. Runs after the topics exist. Only sources whose terms or robots.txt do not forbid it. */
+const UPGRADE_11 = `
+select pg_advisory_xact_lock(7351);
+insert into topics (name, description, keywords, color) select 'Markets and trading', '${MARKETS.description}', '${MARKETS.keywords}', '${COLORS[3]}'
+  where not exists (select 1 from tally where name = 'market_sources') on conflict do nothing;
+insert into sources (kind, value, topic_id) select 'feed', v.url, t.id from (values
+  ('Business and startups', 'https://finshots.in/rss/'), ('Finance', 'https://www.rbi.org.in/pressreleases_rss.xml'), ('Finance', 'https://www.ecb.europa.eu/rss/press.html'), ('Finance', 'https://www.bis.org/doclist/cbspeeches.rss'), ('Economics', 'https://libertystreeteconomics.newyorkfed.org/feed/'), ('Economics', 'https://bankunderground.co.uk/feed/'), ('Economics', 'https://fred.stlouisfed.org/blog/rss'), ('Economics', 'https://www.federalreserve.gov/feeds/speeches.xml'), ('Economics', 'https://www.wto.org/library/rss/latest_news_e.xml'), ${MARKETS.sources.map(([, url]) => `('Markets and trading', '${url}')`).join(', ')}) v(name, url)
+  join topics t on t.name = v.name and t.owner is null where not exists (select 1 from tally where name = 'market_sources') on conflict do nothing;
+insert into tally (name, n) values ('market_sources', 1) on conflict do nothing;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -268,6 +281,8 @@ async function init(): Promise<Runner> {
     await seed(db, MORE_TOPICS, n || DEFAULT_TOPICS.length);
     await db.query(`insert into tally (name, n) values ('wider_topics', 1) on conflict do nothing`);
   }
+  const [{ market }] = await db.query(`select exists (select 1 from tally where name='market_sources') as market`);
+  if (!market) await db.exec(UPGRADE_11);
   return db;
 }
 

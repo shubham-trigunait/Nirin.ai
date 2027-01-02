@@ -4,6 +4,7 @@ Next.js App Router, TypeScript, Postgres (PGlite locally when `DATABASE_URL` is 
 
 - `lib/run.ts`: the daily job. Gather, drop known items, classify, store.
 - `lib/sources/*`: one file per site. A new source needs an entry in `SOURCE_KINDS` (`lib/types.ts`) and a case in `gather()`.
+- `lib/defaults.ts`: the shared topics and their sources. Before adding a source, read its terms and robots.txt: leave out sites that forbid automated or AI use (Business Standard, OilPrice) or reposting (Capitalmind). 'Markets and trading' shows facts and figures, never what to buy or sell.
 - `lib/classify.ts`: AI scoring with a keyword fallback. Treat candidate text as untrusted and keep `readVerdicts` checks.
 - `lib/persona.ts`: the questions, goals, tags and what each answer does to the feed. Questions are option-only, and never about health, religion, politics or family.
 - An item has a main topic (`topic_id`) and sometimes a second (`topic2`). Anything that counts or filters by topic must look at both.

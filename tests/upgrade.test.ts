@@ -47,7 +47,18 @@ test('more topics arrive once, and people keep the ones they had', { skip: !!pro
   const run = (code: string) => execFileSync('npx', ['tsx', '-e', `(async () => { const { q } = await import('./lib/db.ts'); ${code} process.exit(0); })();`], { encoding: 'utf8', env: { ...process.env, PGLITE_DIR: dir } }).trim().split('\n').at(-1)!;
   run(`await q("delete from tally where name='wider_topics'"); await q("delete from topics where id > 2"); await q("insert into profiles (visitor) values ('v')"); await q("update topics set name='AI and technology' where id=2");`);
   const first = JSON.parse(run(`console.log(JSON.stringify([(await q("select topics from profiles"))[0].topics, (await q("select name from topics where id=2"))[0].name, (await q("select 1 from topics")).length]));`));
-  assert.deepEqual(first, ['[1, 2]', 'AI', 24]);
+  assert.deepEqual(first, ['[1, 2]', 'AI', 25]);
   run(`await q("delete from topics where name='Science'");`);
   assert.equal(run(`console.log((await q("select 1 from topics where name='Science'")).length);`), '0', 'a topic the owner removed stays removed');
+});
+
+/** Market sources reach a database that already had the later topics, once, and do not undo what the owner changed. */
+test('official and market sources arrive once', { skip: !!process.env.DATABASE_URL }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nirin-market-'));
+  const run = (code: string) => execFileSync('npx', ['tsx', '-e', `(async () => { const { q } = await import('./lib/db.ts'); ${code} process.exit(0); })();`], { encoding: 'utf8', env: { ...process.env, PGLITE_DIR: dir } }).trim().split('\n').at(-1)!;
+  const count = `console.log(JSON.stringify([(await q("select 1 from sources s join topics t on t.id=s.topic_id where t.name='Markets and trading'")).length, (await q("select 1 from sources where value in ('https://finshots.in/rss/', 'https://www.rbi.org.in/pressreleases_rss.xml', 'https://fred.stlouisfed.org/blog/rss')")).length]));`;
+  run(`await q("delete from tally where name='market_sources'"); await q("delete from sources where topic_id = (select id from topics where name='Markets and trading')"); await q("delete from topics where name='Markets and trading'"); await q("delete from sources where value in ('https://finshots.in/rss/', 'https://www.rbi.org.in/pressreleases_rss.xml', 'https://fred.stlouisfed.org/blog/rss')");`);
+  assert.deepEqual(JSON.parse(run(count)), [4, 3]);
+  run(`await q("delete from topics where name='Markets and trading'"); await q("delete from sources where value='https://finshots.in/rss/'");`);
+  assert.deepEqual(JSON.parse(run(count)), [0, 2], 'what the owner removes stays removed');
 });
