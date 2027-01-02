@@ -60,7 +60,7 @@ export default async function Manage({ searchParams }: { searchParams: Promise<{
 
       <section>
         <h2>Collection</h2>
-        <p>Runs by itself once a day. {run ? `Last run ${new Date(run.started_at).toUTCString()}: ${run.summary}` : 'It has not run yet.'}</p>
+        <p>Runs by itself three times a day, and empty topics fill on their own. You do not need the button. {run ? `Last run ${new Date(run.started_at).toUTCString()}: ${run.summary}` : 'It has not run yet.'}</p>
         <form action={act.runNow}><Submit busy="Collecting, this can take a few minutes">Collect now</Submit></form>
         <ul className="keys">{KEYS.map(([k, what, without]) => <li key={k} data-ok={!!process.env[k]}><strong>{what}</strong> {process.env[k] ? 'is connected' : <>is not connected, so {without}. Add <code>{k}</code></>}</li>)}</ul>
       </section>

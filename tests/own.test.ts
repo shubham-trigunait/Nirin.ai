@@ -166,6 +166,15 @@ test('a chosen topic with nothing in it is filled at once', async () => {
   assert.match((await q(`select last_status from sources where value='https://gone.test/feed'`))[0].last_status, /^Failed/);
 });
 
+test('empty topics fill themselves, once, however many people are about', async () => {
+  const { q } = await import('../lib/db'), { topUp } = await import('../lib/run');
+  await q(`update topics set checked_at=null where owner is null`); await q('delete from sources');
+  await Promise.all([topUp(3), topUp(3)]);
+  const n = async () => (await q<{ n: number }>(`select count(*)::int as n from topics where owner is null and checked_at is not null`))[0].n, first = await n(); assert.ok(first >= 3 && first <= 6);
+  for (let i = 0; i < 12; i++) await topUp(3);
+  const all = await n(); await topUp(3); assert.equal(await n(), all); assert.equal((await q(`select 1 from topics where state='finding' and owner is null`)).length, 0);
+});
+
 test('several answers to one question', async () => {
   const { answer, aims, searches, tuned, weights } = await import('../lib/persona'), { change } = await import('../lib/visitor');
   const p = { ...empty, answers: {} as Record<string, string>, goals: {} };

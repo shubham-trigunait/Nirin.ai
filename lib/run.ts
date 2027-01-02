@@ -77,6 +77,16 @@ export async function emptyOnes(ids: number[]): Promise<number[]> {
   return (await q<{ id: number }>(`update topics t set state='finding', checked_at=now() where owner is null and id in (select value::int from jsonb_array_elements_text($1::text::jsonb))
     and (checked_at is null or checked_at < now() - interval '12 hours') and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
 }
+/**
+ * Topics nobody has filled yet start to fill as soon as anyone uses the app, a few at a time. Each is claimed first, and tried at most twice a day,
+ * so however many people are about, the cost stays the same.
+ */
+export async function topUp(most = 7): Promise<void> {
+  const thin = await q<{ id: number }>(`select id from topics t where owner is null and (checked_at is null or checked_at < now() - interval '12 hours')
+    and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} order by checked_at nulls first, id limit ${most}`);
+  const mine = thin.length ? await emptyOnes(thin.map((t) => t.id)) : [];
+  if (mine.length) await fill(mine);
+}
 export async function fill(ids: number[]): Promise<void> {
   const queue = [...ids], stop = Date.now() + 220_000, topics = await q<Topic>('select * from topics where owner is null order by id');
   await Promise.all(Array.from({ length: 4 }, async () => {

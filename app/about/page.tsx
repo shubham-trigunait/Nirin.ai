@@ -11,7 +11,7 @@ export default function About() {
       <h1>About {APP_NAME}</h1>
       <p>{APP_NAME} collects videos, articles and posts that are worth your time and sorts them by topic and type. Nothing here is our own work. Every item names its owner and links to the original.</p>
       <h2>How items are chosen</h2>
-      <p>Once a day we check a list of creators, searches and websites. Software reads the title and description of each new item, files it under a topic and scores how useful it looks. Your topics, answers and votes decide what you see first. It also checks that items suit a general audience and keeps adult content out. Automated choices are sometimes wrong, so use the thumbs down when one misses.</p>
+      <p>A few times a day we check a list of creators, searches and websites. Software reads the title and description of each new item, files it under a topic and scores how useful it looks. Your topics, answers and votes decide what you see first. It also checks that items suit a general audience and keeps adult content out. Automated choices are sometimes wrong, so use the thumbs down when one misses.</p>
       <h2>If you own something shown here</h2>
       <p>Videos and posts play in the official player of the site they come from. For articles we show the headline, a short summary written by AI or the opening lines, and a link. Summaries can contain mistakes, so check the original before relying on one. {CONTACT ? <>To have something removed, write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</> : 'To have something removed, contact the site owner.'}</p>
       <h2 id="privacy">Privacy</h2>

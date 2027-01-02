@@ -1,6 +1,8 @@
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { allow, busy, told } from '@/lib/limit';
 import { addTopic, chosenTopics, grow, ownReady, removeTopic } from '@/lib/own';
+import { later } from '@/lib/later';
+import { topUp } from '@/lib/run';
 import { identify, member, profile, who } from '@/lib/visitor';
 
 export const maxDuration = 300;
@@ -9,6 +11,7 @@ const fail = (error: string, status = 400) => NextResponse.json({ error }, { sta
 /** The topics this person chose that are new, and whether their first items are ready. */
 export async function GET(req: NextRequest) {
   const no = await busy(req, 'topics', 900); if (no) return no;
+  later('top up', topUp);
   const { id } = await who(req.cookies);
   return NextResponse.json(await chosenTopics(id, (await profile(id)).topics));
 }
