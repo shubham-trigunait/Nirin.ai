@@ -8,19 +8,31 @@ import { FORMATS, PLATFORMS, type FeedItem } from '@/lib/types';
 import type { Own } from '@/lib/own';
 import { Ask } from './Ask';
 import { Avatar, Icon } from './Icons';
+import { learned as finished, minutes, rested, spent, things, useProgress } from './learning';
 import { Player, type PlayerHandle, type Sound } from './Player';
+import { Ring } from './Ring';
 import { Shell } from './Shell';
 import { Slide } from './Slide';
+import { viewName, Views, type TopicPill, type View } from './Views';
 
 const EVERY = 10;
 /** One invitation to connect accounts, after this many items. */
 const CONNECT_AT = 15, WAIT_DAYS = 7;
 const LATER = 'nirin_later';
 const later = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(LATER) ?? '{}') ?? {}; } catch { return {}; } };
-type Filters = { format?: string; from?: string };
-type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number } | { kind: 'connect' };
+type Filters = { format?: string; from?: string } & View;
+/** Seconds without a touch or a scroll before time stops counting. A playing video counts as being there. */
+const AWAY = 60;
+/** How long a post must be in view to count: most of its reading time, or for a video about half its length. */
+function needed(i: FeedItem, length: number): number {
+  if (i.platform === 'youtube') return length ? Math.max(8, Math.min(90, length / 2)) : 30;
+  if (i.format === 'podcast') return 45;
+  if (i.platform !== 'web' && i.platform !== 'email') return 8;
+  return Math.max(5, Math.min(20, [i.title, ...i.bullets].join(' ').split(/\s+/).length / 7));
+}
+type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number } | { kind: 'connect' } | { kind: 'rest' };
 
-export function Feed({ initial, questions, page, since, face, own, connect, start = 0, person, back }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; face: Person; own: Own[]; connect: boolean; /** On a profile: the post to open at, whose posts they are, and the way back. */ start?: number; person?: string; back?: string }) {
+export function Feed({ initial, questions, page, since, face, topics, own, connect, start = 0, person, back }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; face: Person; /** The topics they can switch to. */ topics: TopicPill[]; own: Own[]; connect: boolean; /** On a profile: the post to open at, whose posts they are, and the way back. */ start?: number; person?: string; back?: string }) {
   const [items, setItems] = useState(initial);
   const [filters, setFilters] = useState<Filters>({});
   const [active, setActive] = useState(start);
@@ -29,7 +41,8 @@ export function Feed({ initial, questions, page, since, face, own, connect, star
   const [sound, setSound] = useState<Sound>('off'), [plain, setPlain] = useState(false);
   const player = useRef<PlayerHandle>(null);
   const hear = useCallback((on: boolean) => player.current?.sound(on), []);
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(false), [views, setViews] = useState(false);
+  const p = useProgress(false), [stop, setStop] = useState<number | null>(null); // the post after which the place to stop comes
   const [mine, setMine] = useState(own), [news, setNews] = useState<Own | null>(null), [skip, setSkip] = useState<Record<string, boolean>>({});
   useEffect(() => { const l = later(), old = (k: string) => Date.now() - (l[k] ?? 0) < WAIT_DAYS * 86400_000; setSkip({ connect: old('connect') }); }, []);
   const busy = useRef(false), box = useRef<HTMLElement>(null), seen = useRef(new Set<number>()), turn = useRef(0);
@@ -38,6 +51,7 @@ export function Feed({ initial, questions, page, since, face, own, connect, star
   const entries: Entry[] = [];
   items.forEach((item, i) => {
     entries.push({ kind: 'item', item });
+    if (stop === item.id) entries.push({ kind: 'rest' });
     if (i + 1 === CONNECT_AT && connect && !skip.connect) entries.push({ kind: 'connect' });
     const slot = (i + 1) / EVERY - 1;
     if (Number.isInteger(slot) && questions[slot]) entries.push({ kind: 'ask', q: questions[slot], slot });
@@ -86,6 +100,32 @@ export function Feed({ initial, questions, page, since, face, own, connect, star
     return () => clearTimeout(t);
   }, [now]);
 
+  // Time and finished posts. Counts only while the app is on screen and the person is there.
+  const showing = useRef<FeedItem | null>(null); showing.current = now?.kind === 'item' ? now.item : null;
+  const flat = useRef(plain); flat.current = plain;
+  useEffect(() => {
+    let touched = Date.now(), held = 0, on = 0, stay = 0, last = Date.now();
+    const here = () => { touched = Date.now(); };
+    const give = (end = false) => { if (held >= 1) { spent(held, end); held = 0; } };
+    const beat = setInterval(() => {
+      const t = Date.now(), gap = Math.min(2, (t - last) / 1000); last = t;
+      const item = showing.current, film = item?.platform === 'youtube', w = film ? flat.current ? { on: true, length: 0 } : player.current?.watching() ?? { on: false, length: 0 } : null;
+      if (document.visibilityState !== 'visible' || (t - touched > AWAY * 1000 && !w?.on)) return;
+      held += gap; if (held >= 15) give();
+      if (!item) return;
+      if (item.id !== on) { on = item.id; stay = 0; }
+      if (!w || w.on) stay += gap;
+      if (stay >= needed(item, w?.length ?? 0)) finished(item.id);
+    }, 1000);
+    const hide = () => { if (document.visibilityState === 'hidden') give(true); else last = Date.now(); };
+    const signs = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const, feed = box.current;
+    signs.forEach((s) => addEventListener(s, here, { passive: true })); feed?.addEventListener('scroll', here, { passive: true }); document.addEventListener('visibilitychange', hide);
+    return () => { clearInterval(beat); give(true); signs.forEach((s) => removeEventListener(s, here)); feed?.removeEventListener('scroll', here); document.removeEventListener('visibilitychange', hide); };
+  }, []);
+  // Reaching the goal puts one place to stop after the post in view, once a day.
+  useEffect(() => { if (p && !person && !p.rested && stop === null && p.posts >= p.goal && showing.current) setStop(showing.current.id); }, [p, person, stop, active]);
+  useEffect(() => { if (now?.kind === 'rest' && p && !p.rested) rested(); }, [now, p]);
+
   const go = useCallback((by: number) => {
     box.current?.querySelector(`[data-n="${active + by}"]`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [active]);
@@ -104,7 +144,7 @@ export function Feed({ initial, questions, page, since, face, own, connect, star
     await load(items.slice(0, (slot + 1) * EVERY), filters, true);
     setTimeout(() => go(1), 80);
   };
-  const choose = (f: Filters) => { setFilters(f); setItems([]); setActive(0); setMore(true); setSheet(false); box.current?.scrollTo(0, 0); load([], f, true); };
+  const choose = (f: Filters) => { setStop(null); setFilters(f); setItems([]); setActive(0); setMore(true); setSheet(false); box.current?.scrollTo(0, 0); load([], f, true); };
   /** Puts what was found for a new topic right after the item in view. */
   const show = async (t: Own) => {
     setNews(null);
@@ -117,7 +157,7 @@ export function Feed({ initial, questions, page, since, face, own, connect, star
   const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
 
   return (
-    <Shell at="/" face={face} dark={dark} back={back} title={person && `@${person}`} right={!person && <button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
+    <Shell at="/" face={face} dark={dark} back={back} title={person && `@${person}`} mid={!person && <button className="switch" onClick={() => setViews(true)} aria-haspopup="dialog" aria-label={`Showing ${viewName(filters, topics)}. Change`}><span>{viewName(filters, topics)}</span><Icon name="down" /></button>} right={!person && <button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
       {!!entries.length && (news || finding.length > 0) && (
         <div className="strip" role="status">
           <span>{news ? (news.state === 'ready' ? `${news.name} is ready` : `Nothing good on ${news.name} yet. I will look again tomorrow.`) : `Finding the best on ${finding[0].name}`}</span>
@@ -126,6 +166,12 @@ export function Feed({ initial, questions, page, since, face, own, connect, star
       <main className="feed" ref={box} tabIndex={-1}>
         {entries.map((e, n) => e.kind === 'item'
           ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} sound={n === active ? sound : 'off'} hear={hear} plain={plain} last={n === entries.length - 1 && !more} />
+          : e.kind === 'rest' ? (
+            <section key="rest" className="slide done" data-n={n} aria-label="Your goal for today">
+              <div className="face"><Ring done={1} goal={1} size={132} width={6} /><Avatar size={106} /></div><h2>That is your {p?.goal ?? 10} for today</h2>
+              <p>You learned {things(p?.posts ?? 0)} in {minutes(p?.seconds ?? 0)}. This is a good place to stop.</p>
+              <Link className="solid" href={`/learned?day=${p?.day ?? ''}`}>See what I learned</Link><button className="link" onClick={() => go(1)}>Keep scrolling</button>
+            </section>)
           : e.kind === 'connect' ? (
             <section key="connect" className="slide invite" data-n={n} aria-label="Connect your accounts">
               <Avatar size={96} /><h2>Bring in what you already follow</h2><p>Connect YouTube for new videos from your channels, or Gmail for short summaries of your newsletters. I can only view them.</p>
@@ -137,12 +183,13 @@ export function Feed({ initial, questions, page, since, face, own, connect, star
             </section>
           ))}
         {!entries.length && !failed && finding.length > 0 && !filtered ? <div className="blank finding"><Avatar size={96} /><h2>Finding the best on {finding[0].name}</h2><p role="status">I am reading good sites on it and summing up what is useful. This takes about a minute.</p></div> : !entries.length && !failed && (more ? <p className="wait" role="status">Finding things for you</p> : (
-          <div className="blank"><h2>{filtered ? 'Nothing matches that filter' : 'Nothing good on your topics yet'}</h2><p>{filtered ? 'Try another type or site.' : 'I look again every morning. Until then, add another topic in Settings.'}</p>
-            {filtered ? <button className="solid" onClick={() => choose({})}>Show everything</button> : <Link className="solid" href="/settings">Open settings</Link>}</div>))}
+          <div className="blank"><h2>{filtered ? 'Nothing matches that filter' : filters.shared ? 'Nothing shared yet' : filters.topic ? `Nothing new on ${viewName(filters, topics)}` : 'Nothing good on your topics yet'}</h2><p>{filtered ? 'Try another type or site.' : filters.shared ? 'When other people share a post, it appears here.' : filters.topic ? 'I look for more three times a day.' : 'I look again every morning. Until then, add another topic in Settings.'}</p>
+            {filtered || filters.shared || filters.topic ? <button className="solid" onClick={() => choose({})}>Show everything</button> : <Link className="solid" href="/settings">Open settings</Link>}</div>))}
         {failed && <div className="blank"><p>More items did not load.</p><button className="solid" onClick={() => load(items, filters, true)}>Try again</button></div>}
         {!plain && <Player ref={player} box={box} n={active} item={video} wanted onSound={setSound} onFail={() => setPlain(true)} />}
       </main>
       <div className="steps"><button onClick={() => go(-1)} disabled={active === 0} aria-label="Previous"><Icon name="prev" /></button><button onClick={() => go(1)} disabled={active >= entries.length - 1} aria-label="Next"><Icon name="next" /></button></div>
+      {views && <Views now={filters} topics={topics} onPick={(v) => { setViews(false); choose({ format: filters.format, from: filters.from, ...v }); }} onClose={() => setViews(false)} />}
       {sheet && <FilterSheet now={filters} onPick={choose} onClose={() => setSheet(false)} />}
     </Shell>
   );

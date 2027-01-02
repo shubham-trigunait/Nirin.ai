@@ -15,5 +15,5 @@ export default async function Page() {
     const items = await getFeed({ visitor, profile: { ...profile, topics: [] }, tags: g.tags, limit: 2 });
     return [g.id, items.length ? <Rows key={g.id} items={items} /> : null] as const;
   })));
-  return <Shell at="/goals" face={face}><main className="page"><h1>Goals</h1><p>Each goal brings more on that subject into your feed.</p><Goals mine={profile.goals}>{help}</Goals></main></Shell>;
+  return <Shell at="/goals" face={face} title="Goals"><main className="page"><p>Each goal brings more on that subject into your feed.</p><Goals mine={profile.goals}>{help}</Goals></main></Shell>;
 }

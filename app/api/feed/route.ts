@@ -17,6 +17,9 @@ export async function POST(req: NextRequest) {
   later('top up', topUp);
   const p = await profile(visitor);
   if (Number.isInteger(b.topic) && (await topicIds(visitor)).includes(b.topic)) p.topics = [b.topic]; // just this one, for a topic that has only now been filled
-  const items = await getFeed({ visitor, profile: p, filters: cleanFilters(b.filters ?? {}), exclude, since: isNaN(+since) ? undefined : since.toISOString() });
+  const filters = cleanFilters(b.filters ?? {});
+  if (filters.shared) p.topics = []; // what people share, whatever it is about
+  else if (Number.isInteger(b.filters?.topic) && (await topicIds(visitor)).includes(b.filters.topic)) { filters.topic = b.filters.topic; p.topics = [b.filters.topic]; }
+  const items = await getFeed({ visitor, profile: p, filters, exclude, since: isNaN(+since) ? undefined : since.toISOString() });
   return NextResponse.json(items, { headers: { 'cache-control': 'private, no-store' } });
 }

@@ -7,7 +7,7 @@ import type { Profile } from './visitor';
 
 export const PAGE = 10;
 const NEW_DAYS = 3;
-export type Filters = { format?: string; from?: string; saved?: string };
+export type Filters = { format?: string; from?: string; saved?: string; /** Only what other people share. */ shared?: string; /** Only this topic. The caller checks that it is theirs to see. */ topic?: number };
 
 export function cleanFilters(f: Record<string, unknown>): Filters {
   const s = (k: string) => (typeof f[k] === 'string' ? (f[k] as string) : '');
@@ -15,6 +15,7 @@ export function cleanFilters(f: Record<string, unknown>): Filters {
   if (Object.hasOwn(FORMATS, s('format'))) out.format = s('format');
   if (Object.hasOwn(PLATFORMS, s('from'))) out.from = s('from');
   if (s('saved') === '1') out.saved = '1';
+  if (s('shared') === '1') out.shared = '1';
   return out;
 }
 
@@ -67,6 +68,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
          and ($2::text is null or i.format = $2::text) and ($3::text is null or i.platform = $3::text)
          and ($4::boolean or $8::int is not null or $7::text = '[]' or f.id is not null or sh.username is not null or i.topic_id in (select value::int from jsonb_array_elements_text($7::text::jsonb)) or i.topic2 in (select value::int from jsonb_array_elements_text($7::text::jsonb)))
          and ($8::int is null or i.id = $8::int)
+         and (not $13::boolean or (sh.username is not null and not sh.mine)) and ($14::int is null or $14::int in (i.topic_id, i.topic2, f.id, sh.topic_id))
          and i.id not in (select value::int from jsonb_array_elements_text($9::text::jsonb))
          and ($10::text = '[]' or exists (select 1 from jsonb_array_elements_text($10::text::jsonb) x where position(' ' || x.value || ' ' in i.tags) > 0))
      ), spread as (select *, heat - 9 * (row_number() over (partition by creator order by heat desc, id) - 1) - 2.5 * (row_number() over (partition by under order by heat desc, id desc) - 1)
@@ -77,7 +79,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
      from spread order by case when $4::boolean then extract(epoch from touched) end desc nulls last, case when $12::text is not null then shared_at end desc nulls last, place desc, id desc limit ${Math.min(60, limit)} offset ${Math.max(0, Math.floor(offset))}`,
     [visitor, filters.format ?? null, filters.from ?? null, filters.saved === '1', JSON.stringify(weights(profile.answers, Object.keys(profile.goals))),
       since ?? new Date().toISOString(), JSON.stringify(profile.topics), only ?? null, JSON.stringify(exclude), JSON.stringify(tags ?? []),
-      JSON.stringify(fresh), person ?? null]);
+      JSON.stringify(fresh), person ?? null, filters.shared === '1', filters.topic ?? null]);
   return rows.map((r) => {
     const bullets = r.bullets ? JSON.parse(r.bullets) : null, intro = introBullets(r.excerpt);
     return { ...r, bullets: bullets ?? (intro.length || !r.reason ? intro : [`${r.reason.replace(/[.\s]+$/, '')}.`]), summarised: !!bullets, published_at: new Date(r.published_at).toISOString() };

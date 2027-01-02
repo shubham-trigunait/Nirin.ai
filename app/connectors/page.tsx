@@ -30,9 +30,8 @@ export default async function Connectors({ searchParams }: { searchParams: Promi
     { id: 'linkedin', name: 'LinkedIn', icon: 'work', account: false, ready: false, thing: 'post', field: 'Link to a post', on: true, about: 'Paste a link to a post and it is saved to your Library. LinkedIn does not share feeds.' },
   ];
   return (
-    <Shell at="/connectors" face={face}>
+    <Shell at="/connectors" face={face} title="Connectors">
       <main className="page">
-        <h1>Connectors</h1>
         {note && <p className="notice" role="status">{note}</p>}
         <List rows={rows} follows={follows} linked={linked} most={MOST} />
         <Link className="connrow sharerow" href="/connectors/share"><i><Icon name="share" /></i><span><strong>Share to Nirin</strong><small>Save from any app on your phone</small></span><Icon name="right" /></Link>

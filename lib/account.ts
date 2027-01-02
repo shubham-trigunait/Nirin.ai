@@ -55,7 +55,9 @@ async function merge(from: string, to: string) {
   await q(`insert into views (visitor, item_id, at) select $2, item_id, at from views where visitor=$1 on conflict do nothing`, [from, to]);
   await q(`insert into picks (visitor, item_id, created_at, source) select $2, item_id, created_at, source from picks where visitor=$1 on conflict do nothing`, [from, to]);
   await mergeTopics(from, to);
-  for (const t of ['profiles', 'connections', 'reactions', 'follows', 'views', 'picks', 'share_keys']) await q(`delete from ${t} where visitor=$1`, [from]);
+  await q(`insert into learned (visitor, item_id, day, at) select $2, item_id, day, at from learned where visitor=$1 on conflict do nothing`, [from, to]);
+  await q(`insert into days (visitor, day, seconds, rested) select $2, day, seconds, rested from days where visitor=$1 on conflict do nothing`, [from, to]);
+  for (const t of ['profiles', 'connections', 'reactions', 'follows', 'views', 'picks', 'share_keys', 'learned', 'days']) await q(`delete from ${t} where visitor=$1`, [from]);
 }
 
 /** Signs in, signs up, or adds a sign-in method to the account in use. Returns a new session token, or null when already signed in. */

@@ -2,7 +2,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { FeedItem } from '@/lib/types';
 
-type YTPlayer = { loadVideoById(o: { videoId: string }): void; playVideo(): void; pauseVideo(): void; seekTo(s: number, ahead: boolean): void; mute(): void; unMute(): void; isMuted(): boolean; getPlayerState(): number; destroy(): void };
+type YTPlayer = { loadVideoById(o: { videoId: string }): void; playVideo(): void; pauseVideo(): void; seekTo(s: number, ahead: boolean): void; mute(): void; unMute(): void; isMuted(): boolean; getPlayerState(): number; getDuration(): number; destroy(): void };
 const ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3;
 
 let api: Promise<any> | undefined;
@@ -16,7 +16,7 @@ const loadApi = () => (api ??= new Promise((ok, no) => {
 }));
 
 export type Sound = 'on' | 'off' | 'blocked';
-export type PlayerHandle = { sound(on: boolean): void };
+export type PlayerHandle = { sound(on: boolean): void; /** Whether the video is playing now, and how long it is. */ watching(): { on: boolean; length: number } };
 type Props = { box: React.RefObject<HTMLElement | null>; n: number; item: FeedItem | null; wanted: boolean; onSound: (s: Sound) => void; onFail: () => void };
 
 /**
@@ -46,7 +46,8 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player({ box, n, 
       if (!p.isMuted() && (state === PLAYING || state === BUFFERING)) report('on'); else silent();
     }, 700);
   };
-  useImperativeHandle(handle, () => ({ sound(on) { now.current.want = on; if (on) aloud(); else { player.current?.mute(); report('off'); } } }));
+  useImperativeHandle(handle, () => ({ sound(on) { now.current.want = on; if (on) aloud(); else { player.current?.mute(); report('off'); } },
+    watching() { const p = player.current; try { return { on: !!p && !!now.current.id && p.getPlayerState() === PLAYING, length: p?.getDuration() || 0 }; } catch { return { on: false, length: 0 }; } } }));
 
   // Keep the player exactly over the slot of the slide in view. It scrolls with the feed because it lives inside it.
   useEffect(() => {

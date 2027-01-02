@@ -27,7 +27,7 @@ export async function DELETE(req: NextRequest) {
   await unlinkAll(id);
   await q('delete from items where owner=$1', [id]);
   await q('delete from topics where owner=$1', [id]); // their sources and finds go with them
-  for (const t of ['profiles', 'follows', 'reactions', 'views', 'picks', 'share_keys']) await q(`delete from ${t} where visitor=$1`, [id]);
+  for (const t of ['profiles', 'follows', 'reactions', 'views', 'picks', 'share_keys', 'learned', 'days']) await q(`delete from ${t} where visitor=$1`, [id]);
   await q('delete from users where id=$1', [id]); // sessions and sign-in methods go with it
   const res = NextResponse.json({ ok: true });
   res.cookies.delete(COOKIE); res.cookies.delete(SESSION);

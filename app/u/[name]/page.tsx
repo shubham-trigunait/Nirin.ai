@@ -28,7 +28,7 @@ export default async function Profile({ params, searchParams }: Props) {
   const at = /^\d{1,5}$/.test(from ?? '') ? Number(from) : 0, mine = who.id === visitor, here = `/u/${who.username}`;
   const items = who.hidden ? [] : await getFeed({ visitor, profile, person: who.username, limit: ROWS, offset: at });
   const start = open ? items.findIndex((i) => String(i.id) === open) : -1;
-  if (start >= 0) return <Feed initial={items} start={start} person={who.username} back={at ? `${here}?from=${at}` : here} questions={[]} page={ROWS} since={new Date().toISOString()} face={face} own={[]} connect={false} />;
+  if (start >= 0) return <Feed initial={items} start={start} person={who.username} back={at ? `${here}?from=${at}` : here} questions={[]} page={ROWS} since={new Date().toISOString()} face={face} topics={[]} own={[]} connect={false} />;
   return (
     <Shell at={mine ? '/u' : ''} face={face} back="/">
       <main className="page person">

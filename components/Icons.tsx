@@ -10,7 +10,9 @@ const P: Record<string, React.ReactNode> = {
   up: <path d="M7 11v9H3v-9zm0 0l4-8c1.700 0 2.700 1.200 2.400 2.900L12.800 9H19c1.300 0 2.200 1.200 1.900 2.400l-1.700 7A2 2 0 0117.300 20H7" />,
   share: <path d="M12 15V3m0 0L7.500 7.500M12 3l4.500 4.500M5 12v8h14v-8" />, open: <path d="M9 5H5v14h14v-4M13 4h7v7M20 4l-9 9" />,
   sound: <path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11" />, muted: <path d="M4 9v6h4l5 4V5L8 9zM17 10l4 4m0-4l-4 4" />,
-  prev: <path d="M5 15l7-7 7 7" />, next: <path d="M5 9l7 7 7-7" />, check: <path d="M5 12.500l4.500 4.500L19 7.500" />, plus: <path d="M12 5v14M5 12h14" />,
+  prev: <path d="M5 15l7-7 7 7" />, next: <path d="M5 9l7 7 7-7" />, down: <path d="M6 9.500l6 6 6-6" />, star: <path d="M12 4l2.300 5.200 5.700.6-4.200 3.800 1.200 5.600L12 16.300 7 19.200l1.200-5.600L4 9.800l5.700-.6z" />,
+  people: <><circle cx="9" cy="8.500" r="3.500" /><path d="M2.500 20c.5-4 3-6 6.500-6s6 2 6.500 6M15.500 5.300a3.500 3.500 0 010 6.400M18 14.600c2 .8 3.200 2.700 3.500 5.400" /></>,
+  check: <path d="M5 12.500l4.500 4.500L19 7.500" />, plus: <path d="M12 5v14M5 12h14" />,
 };
 export function Icon({ name, fill, flip }: { name: keyof typeof P | string; fill?: boolean; flip?: boolean }) {
   return <svg className="ic" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: fill ? 'currentColor' : 'none', transform: flip ? 'rotate(180deg)' : undefined }}>{P[name]}</svg>;

@@ -20,9 +20,8 @@ export default async function Ideas() {
   ]);
   const could = aims(profile.answers), [next] = unanswered(profile.answers);
   return (
-    <Shell at="/ideas" face={face}>
+    <Shell at="/ideas" face={face} title="Ideas">
       <main className="page">
-        <h1>Ideas for you</h1>
         {could && <section><h2>You could</h2><ul className="could">{could.map((c) => <li key={c}>{c}</li>)}</ul><p className="tiny">Based on your work: {picks(profile.answers, 'role').map((r) => option('role', r)?.label.toLowerCase()).join(', ')}.</p></section>}
         {industry.length > 0 && <section><h2>{named.length === 1 ? `Where ${named[0]} is heading` : 'Where your industries are heading'}</h2>{news.length ? <Rows items={news} /> : <p>No recent items on this yet. New ones arrive daily.</p>}</section>}
         {skill.length > 0 && <section><h2>To build your skill</h2><Rows items={skill} /></section>}

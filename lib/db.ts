@@ -231,6 +231,19 @@ update topics set color = case color when '#F7B9CD' then '#9FD3F8' when '#C9B3F2
 insert into tally (name, n) values ('blue_look', 1) on conflict do nothing;
 `;
 
+/** Fourteenth upgrade: daily progress. 'learned' is each finished post, once. 'days' is the time spent, and whether the place to stop was shown. Both are kept for 60 days. */
+const UPGRADE_14 = `
+select pg_advisory_xact_lock(7354);
+alter table profiles add column if not exists daily int not null default 10;
+create table if not exists learned (
+  visitor text not null, item_id int not null references items(id) on delete cascade, day date not null, at timestamptz not null default now(), primary key (visitor, item_id));
+create index if not exists learned_day on learned (visitor, day);
+create table if not exists days (
+  visitor text not null, day date not null, seconds int not null default 0, rested boolean not null default false, primary key (visitor, day));
+alter table learned enable row level security;
+alter table days enable row level security;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -305,6 +318,8 @@ async function init(): Promise<Runner> {
   if (!channels) await db.exec(UPGRADE_12);
   const [{ blue }] = await db.query(`select exists (select 1 from tally where name='blue_look') as blue`);
   if (!blue) await db.exec(UPGRADE_13);
+  const [{ daily }] = await db.query(`select to_regclass('public.days') is not null as daily`);
+  if (!daily) await db.exec(UPGRADE_14 + UPGRADE_5);
   return db;
 }
 

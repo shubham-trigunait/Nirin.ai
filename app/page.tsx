@@ -22,6 +22,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ o
   const since = new Date().toISOString();
   const first = /^\d{1,9}$/.test(open ?? '') ? await getFeed({ visitor, profile, only: Number(open), filters: saved === '1' ? { saved: '1' } : {} }) : [];
   const rest = await getFeed({ visitor, profile, exclude: first.map((i) => i.id), since, limit: PAGE - first.length });
+  const pills = await q<{ id: number; name: string; color: string }>(`select id, name, color from topics where (owner is null or owner=$1) and ($2::text = '[]' or id in (select value::int from jsonb_array_elements_text($2::text::jsonb))) order by lower(name)`, [visitor, JSON.stringify(profile.topics)]);
   const connect = !!user && !(await connections(visitor)).length && await mayConnect(visitor);
-  return <Feed key={`${open ?? ''} ${profile.topics.join()}`} initial={[...first, ...rest]} questions={unanswered(profile.answers)} page={PAGE} since={since} face={face} own={await chosenTopics(visitor, profile.topics)} connect={connect} />;
+  return <Feed key={`${open ?? ''} ${profile.topics.join()}`} initial={[...first, ...rest]} questions={unanswered(profile.answers)} page={PAGE} since={since} face={face} topics={pills} own={await chosenTopics(visitor, profile.topics)} connect={connect} />;
 }

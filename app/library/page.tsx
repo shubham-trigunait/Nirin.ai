@@ -12,7 +12,7 @@ export default async function Library() {
   const { visitor, face, profile } = await me();
   const items = await getFeed({ visitor, profile, filters: { saved: '1' }, limit: 60 });
   return (
-    <Shell at="/library" face={face}><main className="page"><h1>Library</h1>
+    <Shell at="/library" face={face} title="Library"><main className="page">
       {items.length ? <Saved items={items} /> : <><p>Tap the bookmark on anything in your feed and it is kept here.</p><Link className="solid" href="/">Open my feed</Link></>}
     </main></Shell>
   );

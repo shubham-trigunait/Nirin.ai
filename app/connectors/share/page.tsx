@@ -16,8 +16,7 @@ export default async function Page() {
   const h = await headers(), host = h.get('host') ?? '';
   const base = process.env.SITE_URL?.replace(/\/$/, '') || `${/^localhost/.test(host) ? 'http' : 'https'}://${host}`;
   return (
-    <Shell at="/connectors" face={face}><main className="page">
-      <h1>Share to Nirin</h1>
+    <Shell at="/connectors" face={face} title="Share to Nirin"><main className="page">
       <p>Send a reel, post, video or article from any app straight to your Library.</p>
       <ShareSetup address={`${base}/api/share/${await shareKey(visitor)}`} shortcut={process.env.IOS_SHORTCUT_URL ?? ''} iphone={/iPhone|iPad/.test(h.get('user-agent') ?? '')} />
       <p><Link href="/connectors">Back to Connectors</Link></p>
