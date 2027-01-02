@@ -136,5 +136,11 @@ test('accounts are offered only to people Google lets in', async () => {
   assert.equal(await mayConnect(D), false); assert.equal(await mayConnect(''), false);
   process.env.CONNECT_TESTERS = 'x@x.test, D@x.test'; assert.equal(await mayConnect(D), true); delete process.env.CONNECT_TESTERS;
   await q(`insert into connections (visitor, platform, secret, account) values ($1,'youtube','s','a')`, [F]); assert.equal(await mayConnect(F), true, 'someone already connected keeps the option');
-  process.env.CONNECT_OPEN = 'on'; assert.equal(await mayConnect(''), true); delete process.env.CONNECT_OPEN;
+  process.env.CONNECT_OPEN = 'on'; assert.equal(await mayConnect(''), true);
+  await q(`update tally set n=80 where name='google_access'`);
+  assert.equal(await mayConnect(D), false, 'closed to new people before Google runs out'); assert.equal(await mayConnect(F), true);
+  process.env.GOOGLE_CLIENT_ID = 'c'; process.env.GOOGLE_CLIENT_SECRET = 's'; process.env.CRON_SECRET = 'a-long-random-secret-1';
+  const { GET } = await import('../app/api/connect/youtube/route'), go = async (v: string) => new URL((await GET(new NextRequest('https://n.test/api/connect/youtube', { headers: { cookie: `sift_visitor=${v}` } }))).headers.get('location')!).hostname;
+  assert.equal(await go(A), 'n.test', 'the address itself is closed too'); assert.equal(await go(F), 'accounts.google.com');
+  delete process.env.CONNECT_OPEN;
 });

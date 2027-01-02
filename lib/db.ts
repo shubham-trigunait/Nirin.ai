@@ -153,6 +153,14 @@ insert into sources (kind, value, topic_id) select 'feed', v, t.id from topics t
   where t.owner is null and t.name = 'Business and startups' on conflict do nothing;
 `;
 
+/** Seventh upgrade: plain counts that hold nothing about anyone. 'google_access' is how many Google accounts have ever allowed YouTube or Gmail. */
+const UPGRADE_7 = `
+select pg_advisory_xact_lock(7347);
+create table if not exists tally (name text primary key, n int not null default 0);
+alter table tally enable row level security;
+insert into tally (name, n) select 'google_access', count(distinct coalesce(nullif(holder, ''), id)) from connections on conflict do nothing;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -189,6 +197,8 @@ async function init(): Promise<Runner> {
   if (open) await db.exec(UPGRADE_5);
   const [{ own }] = await db.query(`select to_regclass('public.finds') is not null as own`);
   if (!own) await db.exec(UPGRADE_6 + UPGRADE_5);
+  const [{ counted }] = await db.query(`select to_regclass('public.tally') is not null as counted`);
+  if (!counted) await db.exec(UPGRADE_7 + UPGRADE_5);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);

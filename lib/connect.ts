@@ -20,10 +20,12 @@ const clientReady = () => !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE
 export const ready: Record<Kind, () => boolean> = { youtube: clientReady, email: () => clientReady() && process.env.GMAIL === 'on' };
 /**
  * Until Google approves the app, it turns away everyone who is not on its list of test users. Others are not offered a button that would fail.
- * CONNECT_OPEN=on offers it to everyone. CONNECT_TESTERS lists the test users' addresses.
+ * CONNECT_OPEN=on offers it to everyone, once the app is published at Google. CONNECT_TESTERS lists the test users' addresses.
+ * A published app that Google has not verified may be allowed by 100 accounts in its whole life, and running out can switch off Google sign-in
+ * as well. So new people are turned away before that. Set CONNECT_MAX much higher once verified.
  */
 export async function mayConnect(visitor: string): Promise<boolean> {
-  if (process.env.CONNECT_OPEN === 'on') return true;
+  if (process.env.CONNECT_OPEN === 'on' && ((await q<{ n: number }>(`select n from tally where name='google_access'`))[0]?.n ?? 0) < Number(process.env.CONNECT_MAX || 80)) return true;
   const list = `${process.env.CONNECT_TESTERS ?? ''},${process.env.CONTACT_EMAIL ?? ''}`.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
   return !!visitor && ((await connections(visitor)).length > 0 || (await q<{ email: string | null }>('select email from identities where user_id=$1', [visitor])).some((i) => !!i.email && list.includes(i.email.toLowerCase())));
 }
@@ -68,6 +70,8 @@ export async function link(visitor: string, kind: Kind, code: string, redirect: 
   // Connections from before several accounts were possible do not know their account yet.
   if (kind === 'youtube') await q(`update connections set account=$2 where visitor=$1 and platform='youtube' and account='' and name=$3`, [visitor, key, me.name]);
   const had = await connections(visitor);
+  // Counted again if someone disconnects and returns, which errs on the safe side and needs no record of who they were.
+  if (!holder || !(await q('select 1 from connections where holder=$1 limit 1', [holder])).length) await q(`update tally set n = n + 1 where name='google_access'`);
   if (!had.some((c) => c.platform === kind && c.account === key) && had.filter((c) => c.platform === kind).length >= MOST) throw new Error('most');
   const mine = had.find((c) => c.platform === kind && c.account === key)?.id ?? randomUUID();
   const [{ id }] = await q<{ id: string }>(`insert into connections (id, visitor, platform, account, holder, name, secret, state, note) values ($8,$1,$2,$3,$4,$5,$6,'updating',$7)
