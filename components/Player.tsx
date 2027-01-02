@@ -98,6 +98,7 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player({ box, n, 
     document.addEventListener('click', tap); document.addEventListener('keydown', tap);
     const look = setInterval(() => {
       const p = player.current, s = now.current;
+      if (p && !s.id && [PLAYING, BUFFERING].includes(p.getPlayerState())) p.pauseVideo(); // nothing plays once its slide has gone
       if (!p || !s.id || s.trying) return;
       const quiet = p.isMuted();
       if (!quiet && s.sound !== 'on' && p.getPlayerState() !== PAUSED) { s.want = true; report('on'); } else if (quiet && s.sound === 'on') { s.want = false; report('off'); } // changed in YouTube's own controls

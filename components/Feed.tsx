@@ -70,11 +70,13 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
     } catch { if (mine === turn.current) setFailed(true); } finally { if (mine === turn.current) busy.current = false; }
   }, [page, since]);
 
+  // Watched again whenever the slides change, not only when their number does: an answer swaps the posts that follow for as many new ones.
+  const lineup = entries.map((e) => (e.kind === 'item' ? e.item.id : e.kind === 'ask' ? e.q.id : e.kind)).join();
   useEffect(() => {
     const watch = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.n)); }, { root: box.current, threshold: 0.6 });
     box.current?.querySelectorAll('[data-n]').forEach((el) => watch.observe(el));
     return () => watch.disconnect();
-  }, [entries.length]);
+  }, [lineup]);
 
   // Topics this person just added fill up in the background.
   const finding = mine.filter((t) => t.state === 'finding');
