@@ -36,7 +36,7 @@ export default async function Profile({ params, searchParams }: Props) {
         {mine && <Link className="pill" href="/welcome">Edit profile</Link>}
         {who.hidden && <Unhide username={who.username} />}
         {items.length > 0 && <ul className="squares">{items.map((i) => (
-          <li key={i.id}><Link href={`${here}?${at ? `from=${at}&` : ''}open=${i.id}`} style={{ '--c': i.color ?? '#D9C5EE' } as React.CSSProperties} aria-label={`${i.title} by ${i.creator}`}>
+          <li key={i.id}><Link href={`${here}?${at ? `from=${at}&` : ''}open=${i.id}`} style={{ '--c': i.color ?? '#BFE0F6' } as React.CSSProperties} aria-label={`${i.title} by ${i.creator}`}>
             {i.thumb ? <img src={i.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span><strong>{['linkedin', 'instagram'].includes(i.platform) && !i.creator.startsWith('On ') ? i.creator : i.title}</strong><small>{i.platform === 'web' ? i.creator : PLATFORMS[i.platform]}</small></span>}
             {['short', 'video'].includes(i.format) && i.thumb && <i><Icon name="play" fill /></i>}</Link></li>))}</ul>}
         {!items.length && !who.hidden && <p className="none">{mine ? 'Posts you share appear here. Open your Library and tap Share on something worth passing on.' : 'Nothing shared yet.'}</p>}

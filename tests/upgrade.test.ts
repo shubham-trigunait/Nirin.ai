@@ -21,7 +21,7 @@ test('upgrades a database from the first version without losing anything', { ski
   assert.equal(a.title, 'Kept container port news');
   assert.equal((await getFeed({ visitor: 'v', profile, tags: ['shipping'] })).length, 1, 'older items get tags'); assert.ok(a.saved); assert.equal(a.bullets.length, 2); assert.equal(a.summarised, false);
   const { q } = await import('../lib/db');
-  assert.deepEqual((await q('select color from topics order by id limit 2')).map((t) => t.color), ['#F5D9A6', '#123456'], 'old palette is swapped, custom colours are kept');
+  assert.deepEqual((await q('select color from topics order by id limit 2')).map((t) => t.color), ['#F5DFAE', '#123456'], 'old palette is swapped, custom colours are kept');
   assert.ok((await q(`select 1 from topics where name in ('Consulting', 'Marketing', 'Venture capital', 'Finance', 'Sports management', 'Technology')`)).length === 6, 'later topics are added');
   assert.equal((await q(`select 1 from topics t where id > 2 and not exists (select 1 from sources s where s.topic_id=t.id)`)).length, 0, 'each with somewhere to look');
 });

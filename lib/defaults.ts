@@ -1,7 +1,7 @@
 import type { SourceKind } from './types';
 
 /** Starting point only. Everything here can be edited on /manage after the first run. */
-export const COLORS = ['#F7B9CD', '#C9B3F2', '#F5D9A6', '#EBA9D0', '#B3A4EC', '#F6C3A9', '#DDBFEA', '#EFD0B8'];
+export const COLORS = ['#9FD3F8', '#A5E0E8', '#F5DFAE', '#F6C4D2', '#BCCBF5', '#F8CDB4', '#B4E3CF', '#C6DFF3'];
 
 export const DEFAULT_TOPICS: { name: string; description: string; keywords: string; sources: [SourceKind, string][] }[] = [
   {

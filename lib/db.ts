@@ -224,6 +224,13 @@ update topics set checked_at = null where owner is null and name in ('Markets an
 insert into tally (name, n) values ('two_channels', 1) on conflict do nothing;
 `;
 
+/** Thirteenth upgrade: topic colours that suit the light blue look. Colours the owner chose stay. */
+const UPGRADE_13 = `
+select pg_advisory_xact_lock(7353);
+update topics set color = case color when '#F7B9CD' then '#9FD3F8' when '#C9B3F2' then '#A5E0E8' when '#F5D9A6' then '#F5DFAE' when '#EBA9D0' then '#F6C4D2' when '#B3A4EC' then '#BCCBF5' when '#F6C3A9' then '#F8CDB4' when '#DDBFEA' then '#B4E3CF' when '#EFD0B8' then '#C6DFF3' else color end where not exists (select 1 from tally where name = 'blue_look');
+insert into tally (name, n) values ('blue_look', 1) on conflict do nothing;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -296,6 +303,8 @@ async function init(): Promise<Runner> {
   if (!market) await db.exec(UPGRADE_11);
   const [{ channels }] = await db.query(`select exists (select 1 from tally where name='two_channels') as channels`);
   if (!channels) await db.exec(UPGRADE_12);
+  const [{ blue }] = await db.query(`select exists (select 1 from tally where name='blue_look') as blue`);
+  if (!blue) await db.exec(UPGRADE_13);
   return db;
 }
 

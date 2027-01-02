@@ -43,7 +43,7 @@ vec3 lin(vec3 c){ return pow(c,vec3(2.2)); }
 vec3 shade(vec2 f){
   vec2 uv=(2.*(f)-R)/R.y;
   vec3 ro=vec3(0,-.20,7.2), rd=normalize(vec3(uv*vec2(.222)+vec2(0,-.012),-1.));
-  vec3 bg=mix(lin(vec3(.985,.80,.865)),lin(vec3(.90,.62,.80)),clamp(length(uv-vec2(-.25,.35))*.55,0.,1.));
+  vec3 bg=mix(lin(vec3(.86,.95,1.)),lin(vec3(.60,.82,.96)),clamp(length(uv-vec2(-.25,.35))*.55,0.,1.));
   float t=5.; vec2 h=vec2(1.); bool hit=false;
   for(int i=0;i<160;i++){ h=map(ro+rd*t); if(h.x<.0006){hit=true;break;} t+=h.x*.75; if(t>11.)break; }
   if(!hit) return bg;
@@ -55,7 +55,7 @@ vec3 shade(vec2 f){
   else if(h.y<4.5){ return vec3(1.); }
   else if(h.y<5.5){ al=lin(vec3(.56,.17,.28)); sp=.3; }
   else if(h.y<6.5){ al=lin(vec3(.33,.19,.55)); }
-  else if(h.y<7.5){ al=lin(vec3(.47,.29,.74)); sp=.14; gl=16.; }
+  else if(h.y<7.5){ al=lin(vec3(.25,.58,.86)); sp=.14; gl=16.; }
   else { al=lin(vec3(1.,.95,.87)); sp=.15; gl=20.; }
   vec3 L=normalize(vec3(-.55,.85,.95)),F=normalize(vec3(.9,.15,.7)),B=normalize(vec3(.75,.55,-.75));
   float sh=shadow(p+n*.012,L),a=ao(p,n);

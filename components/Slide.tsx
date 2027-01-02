@@ -41,7 +41,7 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
   const reads = item.platform === 'web' || (yt && !short) || !src;
 
   return (
-    <article className="slide" data-n={n} data-kind={short ? 'reel' : reads ? 'read' : 'card'} style={{ '--c': item.color ?? '#D9C5EE' } as React.CSSProperties} aria-label={item.title}>
+    <article className="slide" data-n={n} data-kind={short ? 'reel' : reads ? 'read' : 'card'} style={{ '--c': item.color ?? '#BFE0F6' } as React.CSSProperties} aria-label={item.title}>
       {reads ? <Reading item={item} src={src} active={active} near={near} plain={plain} /> : (
         <div className="stage">
           <div className={short ? 'tall' : 'card'} data-slot={short || undefined}>
