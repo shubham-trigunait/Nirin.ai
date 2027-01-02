@@ -30,6 +30,7 @@ type Ask = { visitor: string; profile: Profile; filters?: Filters; exclude?: num
  * Only topics they chose are included. What was found for a topic someone added (finds) is matched to its owner here, and shown to nobody else. Repeats from one creator are pushed down.
  * What someone finishes, saves, shares and skips moves a post by at most 25 points (lib/taste.ts), so a usefulness score still decides what is good.
  * In the feed itself, YouTube Shorts are then spread through each page, more or fewer of them by what the person finishes (lib/mix.ts).
+ * What someone shared themselves is on their profile and in their Library, not in their own feed.
  * Things people share (see lib/post.ts) appear to those who follow the topic they were shared under, near the top while they are new, though no one person can fill the feed.
  */
 export async function getFeed({ visitor, profile, filters = {}, exclude = [], only, tags, limit = PAGE, since, person, offset = 0 }: Ask): Promise<FeedItem[]> {
@@ -79,7 +80,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
          and (i.owner is null or i.owner = $1) and ($12::text is null or sh.username is not null)
          and ($2::text is null or i.format = $2::text) and ($3::text is null or i.platform = $3::text)
          and ($4::boolean or $8::int is not null or $7::text = '[]' or f.id is not null or sh.username is not null or i.topic_id in (select value::int from jsonb_array_elements_text($7::text::jsonb)) or i.topic2 in (select value::int from jsonb_array_elements_text($7::text::jsonb)))
-         and ($8::int is null or i.id = $8::int)
+         and ($8::int is null or i.id = $8::int) and not ($16::boolean and coalesce(sh.mine, false))
          and (not $13::boolean or (sh.username is not null and not sh.mine)) and ($14::int is null or $14::int in (i.topic_id, i.topic2, f.id, sh.topic_id))
          and i.id not in (select value::int from jsonb_array_elements_text($9::text::jsonb))
          and ($10::text = '[]' or exists (select 1 from jsonb_array_elements_text($10::text::jsonb) x where position(' ' || x.value || ' ' in i.tags) > 0))
@@ -94,7 +95,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
      from lined where ${blend ? `(own_line <= ${size} or novel_line <= 3)` : `line > ${Math.max(0, Math.floor(offset))} and line <= ${Math.max(0, Math.floor(offset)) + size}`} order by line`,
     [visitor, filters.format ?? null, filters.from ?? null, filters.saved === '1', JSON.stringify(weights(profile.answers, Object.keys(profile.goals))),
       from, JSON.stringify(profile.topics), only ?? null, JSON.stringify(exclude), JSON.stringify(tags ?? []),
-      JSON.stringify(fresh), person ?? null, filters.shared === '1', filters.topic ?? null, JSON.stringify(taste)]);
+      JSON.stringify(fresh), person ?? null, filters.shared === '1', filters.topic ?? null, JSON.stringify(taste), !only && !person && !filters.saved]);
   return (blend ? mix(rows, await part, size, !exclude.length) : rows).map(({ seen: _, place: __, novel_line: ___, ...r }: any) => {
     const bullets = r.bullets ? JSON.parse(r.bullets) : null, intro = introBullets(r.excerpt);
     return { ...r, bullets: bullets ?? (intro.length || !r.reason ? intro : [`${r.reason.replace(/[.\s]+$/, '')}.`]), summarised: !!bullets, published_at: new Date(r.published_at).toISOString() };

@@ -14,7 +14,7 @@ export function ShareSave({ shared, ask }: { shared: Record<string, string>; ask
     <div className="shared" role="status">
       {state.at === 'ask' && <><h1>Save this to your Library?</h1><p className="wraps">{shared.url || shared.text}</p><button className="solid" onClick={save}>Save</button></>}
       {state.at === 'busy' && <h1>Saving</h1>}
-      {state.at === 'done' && <><h1>Saved</h1><p>{state.text}</p><p>{everyone ? 'Shared. It is on your profile too.' : 'Only you can see it.'}</p><div className="btns"><Link className="solid" href={`/?open=${state.id}&saved=1`}>Open it</Link>{!everyone && <button className="pill" onClick={() => setSheet(true)}>Share with others</button>}</div>
+      {state.at === 'done' && <><h1>Saved</h1><p>{state.text}</p><p>{everyone ? 'Shared. It is on your profile too.' : 'Only you can see it.'}</p><div className="btns"><Link className="solid" href={`/?open=${state.id}&saved=1`}>Open it</Link>{!everyone && <button className="pill" onClick={() => setSheet(true)}>Share with others</button>}</div><Link className="link" href="/">Go to my feed</Link>
         {sheet && state.id && <Audience id={state.id} title={state.text ?? ''} onDone={setEveryone} onClose={() => setSheet(false)} />}</>}
       {state.at === 'failed' && <><h1>Not saved</h1><p>{state.text}</p><Link className="solid" href="/">Open my feed</Link></>}
     </div>

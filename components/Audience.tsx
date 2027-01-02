@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { send } from '@/lib/send';
 import { Icon } from './Icons';
+import { mark } from './posted';
 
 type Now = { /** Their username, shown before they share for the first time. */ as: string; topics: { id: number; name: string; color: string }[]; shared: boolean; to: 'all' | 'topic' | null; held: boolean; topic: number | null };
 type To = 'me' | 'all' | 'topic';
@@ -15,7 +16,7 @@ export function Audience({ id, title, url, onDone, onClose }: { id: number; titl
   }, [id]);
   const save = async () => {
     setBusy(true); setNote('');
-    try { if (to !== 'me') await send('/api/post', to === 'all' ? { id, to } : { id, topic }); else if (now?.shared) await send('/api/post', { id }, 'DELETE'); onDone(to !== 'me'); onClose(); } catch (e) { setNote((e as Error).message); setBusy(false); }
+    try { if (to !== 'me') await send('/api/post', to === 'all' ? { id, to } : { id, topic }); else if (now?.shared) await send('/api/post', { id }, 'DELETE'); mark(id, to !== 'me'); onDone(to !== 'me'); onClose(); } catch (e) { setNote((e as Error).message); setBusy(false); }
   };
   const pass = async () => { try { if (navigator.share) await navigator.share({ title, url }); else { await navigator.clipboard.writeText(url!); setNote('Link copied'); } } catch { /* closed without sharing */ } };
   const choice = (what: To, name: string, about: string) => (

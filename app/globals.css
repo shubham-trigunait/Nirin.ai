@@ -282,3 +282,6 @@ dialog { color: var(--ink); } .slide[data-tone=film] .sheet .owner span, .slide[
 /* A username is ready when someone arrives, so the only thing left to type is a date. */
 .given { display: grid; gap: .8rem; justify-items: center; text-align: center; padding: 1.2rem 1rem 1.1rem; border-radius: 26px; background: #fff; box-shadow: var(--rim), 0 12px 24px -18px rgb(25 80 130 / .45); } .given p { margin: 0; } .given strong { display: block; font-size: 1.45rem; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; } .given > div { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; } .given .pill { min-height: 44px; padding: 0 1rem; border-radius: 22px; font-weight: 600; }
 @media (max-width: 359px) { .given { gap: .6rem; padding: 1rem .6rem; } .given > div { gap: .4rem; flex-wrap: nowrap; } .given .pill { padding: 0 .7rem; font-size: .88rem; white-space: nowrap; } }
+
+/* On a post opened from the Library, the middle of the bar leads to the feed. */
+a.switch { padding: 0 1rem; max-width: none; text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }

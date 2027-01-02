@@ -23,7 +23,7 @@ export function Shell({ at, face, right, mid, dark, glass, behind, back, title, 
           <button className="tap ringed" onClick={() => setOpen(true)} aria-label="Menu"><Ring done={p?.posts ?? 0} goal={p?.goal ?? 10} size={48} width={3.5} /><Face photo={face.photo} size={36} /></button>
           {p && <button className="count" onClick={() => setDay(true)} aria-haspopup="dialog" aria-label={`Today: ${p.posts} of ${p.goal}`}><b>{p.posts}</b><span className="wide-only"> of </span><span className="slim-only">/</span>{p.goal}</button>}</>}</div>
         {title ? <h1 className="title">{title}</h1> : <div>{mid}</div>}
-        <div className="right">{right}</div>
+        <div className="right">{right ?? (at !== '/' && <Link className="tap" href="/" aria-label="Go to my feed"><Icon name="feed" /></Link>)}</div>
       </header>
       {children}
       {day && p && <Today p={p} onClose={() => setDay(false)} />}

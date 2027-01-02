@@ -34,7 +34,7 @@ function needed(i: FeedItem, length: number): number {
 }
 type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number } | { kind: 'connect' } | { kind: 'rest' };
 
-export function Feed({ initial, questions, page, since, face, topics, own, connect, start = 0, person, back }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; face: Person; /** The topics they can switch to. */ topics: TopicPill[]; own: Own[]; connect: boolean; /** On a profile: the post to open at, whose posts they are, and the way back. */ start?: number; person?: string; back?: string }) {
+export function Feed({ initial, questions, page, since, face, topics, own, connect, start = 0, person, back, opened }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; face: Person; /** The topics they can switch to. */ topics: TopicPill[]; own: Own[]; connect: boolean; /** On a profile: the post to open at, whose posts they are, and the way back. */ start?: number; person?: string; back?: string; /** The first post was opened from somewhere else: 'library', or another list. */ opened?: string }) {
   const [items, setItems] = useState(initial);
   const [filters, setFilters] = useState<Filters>({});
   const [active, setActive] = useState(start);
@@ -165,6 +165,7 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
     setFilters({}); setTimeout(() => go(1), 80);
   };
   const notNow = (k: 'connect') => { try { localStorage.setItem(LATER, JSON.stringify({ ...later(), [k]: Date.now() })); } catch { /* private window */ } go(1); };
+  const visiting = !!opened && active === 0; // still on the post they opened
   const filtered = !!(filters.format || filters.from);
   const video = now?.kind === 'item' && now.item.platform === 'youtube' && now.item.embed_id ? now.item : null;
   const shown = now?.kind === 'item' ? now.item : null, tone = shown ? toneOf(shown, arts[shown.id]) : 'plain';
@@ -172,7 +173,7 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
   useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', tone === 'film' ? '#0c2135' : '#fdfeff'); }, [tone]);
 
   return (
-    <Shell at="/" face={face} dark={tone === 'film'} glass={tone === 'art'} behind={shown ? <Behind item={shown} art={arts[shown.id]} /> : <div className="behind" />} back={back} title={person && `@${person}`} mid={!person && <button className="switch" onClick={() => setViews(true)} aria-haspopup="dialog" aria-label={`Showing ${viewName(filters, topics)}. Change`}><span>{viewName(filters, topics)}</span><Icon name="down" /></button>} right={!person && <button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
+    <Shell at="/" face={face} dark={tone === 'film'} glass={tone === 'art'} behind={shown ? <Behind item={shown} art={arts[shown.id]} /> : <div className="behind" />} back={visiting && opened === 'library' ? '/library' : back} title={person && `@${person}`} mid={visiting ? <Link className="switch" href="/">Go to my feed</Link> : !person && <button className="switch" onClick={() => setViews(true)} aria-haspopup="dialog" aria-label={`Showing ${viewName(filters, topics)}. Change`}><span>{viewName(filters, topics)}</span><Icon name="down" /></button>} right={!person && !visiting && <button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
       {!!entries.length && (news || finding.length > 0) && (
         <div className="strip" role="status">
           <span>{news ? (news.state === 'ready' ? `${news.name} is ready` : `Nothing good on ${news.name} yet. I will look again tomorrow.`) : `Finding the best on ${finding[0].name}`}</span>

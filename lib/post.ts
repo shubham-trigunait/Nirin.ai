@@ -9,7 +9,7 @@ import { looksAdult } from './safety';
  * Newsletters can never be shared: they belong to one person, and their links can open that person's account.
  */
 export const LIVE = `('on', 'cleared')`;
-const A_DAY = 20, TO_ALL = 5, HOLD_AT = 3;
+const A_DAY = 20, HOLD_AT = 3;
 
 type Item = { id: number; title: string; excerpt: string; creator: string; platform: string; status: string };
 /** The item, if this person may see it and it can be shared. */
@@ -34,9 +34,7 @@ export async function post(visitor: string, id: number, topic: number | null): P
   const i = await shareable(visitor, id);
   if (topic !== null && !(await q('select 1 from topics where id=$1 and owner is null', [topic])).length) throw new Error('Choose a topic');
   if ((await q(`select 1 from shares where item_id=$1 and state='removed'`, [id])).length) throw new Error('That one was taken down and cannot be shared again');
-  const [mine] = await q<{ topic_id: number | null }>('select topic_id from shares where item_id=$1 and visitor=$2', [id, visitor]);
-  // Reaching people who did not ask for the topic is for the few best things.
-  if (topic === null && mine?.topic_id !== null && (await q(`select 1 from shares where visitor=$1 and topic_id is null and created_at > now() - interval '1 day'`, [visitor])).length >= TO_ALL) throw new Error(`You can share ${TO_ALL} a day with all of Nirin. Choose a topic for this one`);
+  const [mine] = await q('select 1 from shares where item_id=$1 and visitor=$2', [id, visitor]);
   if (!mine) {
     const [{ n }] = await q<{ n: number }>(`select count(*)::int as n from shares where visitor=$1 and created_at > now() - interval '1 day'`, [visitor]);
     if (n >= A_DAY) throw new Error('That is a lot for one day. Share more tomorrow');

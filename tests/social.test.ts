@@ -92,7 +92,8 @@ test('sharing with all of Nirin, and what a profile shows', async () => {
   assert.deepEqual(await page(P.dev, 'ASHA', { limit: 1, offset: 1 }), [all]); assert.deepEqual(await page(P.dev, 'nobody'), []); assert.deepEqual(await page(P.dev, 'dev'), []);
   await mute(P.dev, 'asha'); assert.deepEqual(await page(P.dev), []); await unmute(P.dev, 'asha'); assert.equal((await page(P.dev)).length, 2);
   await q(`update shares set state='held' where item_id=$1`, [one]); assert.deepEqual(await page(P.dev), [all]); await unpost(P.asha, all); assert.deepEqual(await page(P.dev), []);
-  await q('delete from shares'); for (let n = 0; n < 6; n++) { const i = await item(`https://www.linkedin.com/feed/update/t${n}`, P.asha); if (n < 5) await post(P.asha, i, null); else { await assert.rejects(post(P.asha, i, null), /5 a day/); await post(P.asha, i, sci); await assert.rejects(post(P.asha, i, null), /5 a day/, 'nor by changing it later'); } }
+  await q('delete from shares'); const own: number[] = []; for (let n = 0; n < 8; n++) { const i = await item(`https://www.linkedin.com/feed/update/t${n}`, P.asha); own.push(i); await post(P.asha, i, null); }
+  assert.equal((await q('select 1 from shares where visitor=$1 and topic_id is null', [P.asha])).length, 8, 'no smaller limit for everyone'); assert.ok(!(await feed(P.asha)).some((i) => own.includes(i.id)), 'their own shares do not fill their own feed'); assert.ok((await feed(P.asha, { filters: { saved: '1' } })).some((i) => own.includes(i.id) && i.posted));
 });
 
 /** A tiny picture with a location hidden in it, as phones make them. */

@@ -1,16 +1,19 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { FORMATS, type FeedItem } from '@/lib/types';
 import { Audience } from './Audience';
+import { isPosted, outdated } from './posted';
 
 /** The Library. Each item says who can see it, and that is where it is changed. */
 export function Saved({ items }: { items: FeedItem[] }) {
-  const [posted, setPosted] = useState<Record<number, boolean>>({}), [open, setOpen] = useState<FeedItem | null>(null);
+  const router = useRouter(), [, again] = useState(0), [open, setOpen] = useState<FeedItem | null>(null);
+  useEffect(() => { if (outdated()) router.refresh(); }, [router]); // coming back shows the list as it was
   return (
     <>
       <ul className="list kept">{items.map((i) => {
-        const shared = posted[i.id] ?? i.posted;
+        const shared = isPosted(i.id, i.posted);
         return (
           <li key={i.id}>
             <Link href={`/?open=${i.id}&saved=1`} style={{ '--c': i.color ?? '#BFE0F6' } as React.CSSProperties}>
@@ -19,7 +22,7 @@ export function Saved({ items }: { items: FeedItem[] }) {
             {i.platform !== 'email' && <button className="pill" data-on={shared || undefined} onClick={() => setOpen(i)} aria-label={`${shared ? 'Shared' : 'Only me'}. Change who can see ${i.title}`}>{shared ? 'Shared' : 'Share'}</button>}
           </li>);
       })}</ul>
-      {open && <Audience id={open.id} title={open.title} url={open.url} onDone={(s) => setPosted({ ...posted, [open.id]: s })} onClose={() => setOpen(null)} />}
+      {open && <Audience id={open.id} title={open.title} url={open.url} onDone={() => again((n) => n + 1)} onClose={() => setOpen(null)} />}
     </>
   );
 }
