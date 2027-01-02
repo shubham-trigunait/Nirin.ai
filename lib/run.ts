@@ -105,6 +105,7 @@ export async function emptyOnes(ids: number[]): Promise<number[]> {
  * so however many people are about, the cost stays the same.
  */
 export async function topUp(most = 7): Promise<void> {
+  await q(`update topics set state='ready' where owner is null and state='finding' and checked_at < now() - interval '10 minutes'`); // its job was cut short
   const thin = await q<{ id: number }>(`select id from topics t where owner is null and (checked_at is null or checked_at < now() - interval '12 hours')
     and ${wanting()} order by checked_at nulls first, id limit ${most}`);
   const mine = thin.length ? await emptyOnes(thin.map((t) => t.id)) : [];
@@ -112,17 +113,19 @@ export async function topUp(most = 7): Promise<void> {
   await resort();
 }
 export async function fill(ids: number[]): Promise<void> {
-  const queue = [...ids], stop = Date.now() + 220_000, topics = await q<Topic>('select * from topics where owner is null order by id');
+  const queue = [...ids], stop = Date.now() + 150_000, topics = await q<Topic>('select * from topics where owner is null order by id');
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
       try {
         if (Date.now() > stop) continue;
         const sources = (await q<Source>('select * from sources where enabled and topic_id=$1', [id])).filter((s) => { const k = SOURCE_KINDS[s.kind]?.needs; return (!k || !!process.env[k]) && due(s); });
-        const lots = await Promise.all(sources.map((s) => gather(s).then(async (l) => { await q('update sources set last_run=now(), last_status=$2 where id=$1', [s.id, `Found ${l.length}`]); return l.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)); },
+        const read: [number, number][] = [], lots = await Promise.all(sources.map((s) => gather(s).then((l) => { read.push([s.id, l.length]); return l.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)); },
           async (e) => { await q('update sources set last_status=$2 where id=$1', [s.id, `Failed. ${(e as Error).message.slice(0, 220)}`]); return [] as Candidate[]; })));
         const list: Candidate[] = [];
         for (let i = 0; i < 8; i++) for (const l of lots) if (l[i]) list.push({ ...l[i], sourceTopicId: id });
         const { bodies, urls } = await admit(list, topics, { liked: [], disliked: [] }, 24);
+        // Marked as read only now. If the time runs out before this, they are read again next time.
+        for (const [s, n] of read) await q('update sources set last_run=now(), last_status=$2 where id=$1', [s, `Found ${n}`]);
         await summarise(bodies, (await q<{ id: number }>(`select id from items where status='published' and url in (select jsonb_array_elements_text($1::text::jsonb)) order by score desc limit 12`, [JSON.stringify(urls)])).map((i) => i.id));
       } catch (e) { console.error('fill', (e as Error).message); } finally { await q(`update topics set state='ready' where id=$1`, [id]); }
     }
@@ -138,7 +141,7 @@ export async function collect(): Promise<string> {
   try {
     const topics = await q<Topic>('select * from topics where owner is null order by id');
     const sources = await q<Source>('select * from sources where enabled order by id');
-    const found = new Map<string, Candidate>();
+    const found = new Map<string, Candidate>(), read: [number, string, number][] = [];
     let failed = 0, skipped = 0;
     const queue = [...sources];
     await Promise.all(Array.from({ length: 5 }, async () => {
@@ -157,7 +160,7 @@ export async function collect(): Promise<string> {
             const url = canonical(c.url);
             if (!found.has(url)) found.set(url, { ...c, sourceTopicId: s.topic_id });
           }
-          await q('update sources set last_run=$2::timestamptz, last_status=$3 where id=$1', [s.id, started.toISOString(), `Found ${list.length}`]);
+          read.push([s.id, started.toISOString(), list.length]);
         } catch (e) {
           failed++;
           await q('update sources set last_status=$2 where id=$1', [s.id, `Failed. ${(e instanceof Error ? e.message : String(e)).slice(0, 220)}`]);
@@ -181,6 +184,7 @@ export async function collect(): Promise<string> {
 
     const taste = await votes();
     const { added, looked, problem, bodies } = await admit([...found.values()], topics, taste, MAX_NEW);
+    for (const [s, at, n] of read) await q('update sources set last_run=$2::timestamptz, last_status=$3 where id=$1', [s, at, `Found ${n}`]); // only now, so that a run cut short is made up for
     const dropped = process.env.ANTHROPIC_API_KEY ? await rejudge(topics, taste) : 0;
     const summaries = await summarise(bodies);
     const mine = await syncAll();

@@ -23,3 +23,18 @@ test('a feed starts with about four Shorts in ten, and more for someone who fini
   const rows = await q(`select t.name, s.value, s.last_status from sources s join topics t on t.id=s.topic_id where s.kind='yt_shorts'`);
   assert.ok(rows.length >= 30 && rows.every((r) => r.last_status === null)); assert.equal(new Set(rows.map((r) => r.name)).size, 28);
 });
+test('a search counts as done only once its videos were checked, and a job cut short does not leave a mark', async () => {
+  const { fill, topUp } = await import('../lib/run'), [{ id }] = await q(`select id from topics where name='Sales'`), real = globalThis.fetch;
+  process.env.YOUTUBE_API_KEY = 'k'; await q('delete from sources'); await q(`insert into sources (kind, value, topic_id) values ('yt_shorts', 'selling', $1)`, [id]);
+  let atCheck: unknown = 'not asked'; process.env.ANTHROPIC_API_KEY = 'k';
+  globalThis.fetch = (async (input: any) => { const u = String(input), json = (b: unknown) => new Response(JSON.stringify(b));
+    if (u.includes('anthropic')) { atCheck = (await q('select last_run from sources'))[0].last_run; return json({ content: [{ type: 'text', text: '[]' }] }); }
+    if (u.includes('/search')) return json({ items: [{ id: { videoId: 'sold' } }] });
+    return json({ items: [{ id: 'sold', snippet: { title: 'Sell', description: 'd', channelTitle: 'c', channelId: 'UC1', publishedAt: new Date().toISOString(), liveBroadcastContent: 'none', thumbnails: {} }, contentDetails: { duration: 'PT1M' }, status: { embeddable: true } }] }); }) as any;
+  try {
+    await fill([id]); assert.equal(atCheck, null, 'not marked while the videos are being checked'); const [s] = await q('select last_run, last_status from sources'); assert.ok(s.last_run); assert.equal(s.last_status, 'Found 1');
+    delete process.env.YOUTUBE_API_KEY; delete process.env.ANTHROPIC_API_KEY; await q('delete from sources'); await q(`update topics set checked_at=now()`);
+    await q(`update topics set state='finding', checked_at=now() - interval '20 minutes' where id=$1`, [id]); await q(`update topics set state='finding' where name='AI'`); await topUp();
+    assert.deepEqual((await q(`select name, state from topics where name in ('AI', 'Sales') order by name`)).map((t) => t.state), ['finding', 'ready'], 'one still at work is left alone');
+  } finally { globalThis.fetch = real; }
+});
