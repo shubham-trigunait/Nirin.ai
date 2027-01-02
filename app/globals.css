@@ -273,3 +273,8 @@ dialog { color: var(--ink); } .slide[data-tone=film] .sheet .owner span, .slide[
 .acts .named { flex: 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.25; } .named strong, .named small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .named strong { font-size: .95rem; font-weight: 650; } .named small { font-size: .82rem; font-weight: 400; color: #c8ddee; }
 @media (max-width: 359px) { .slide[data-kind=reel] .acts button { width: 37px; } .acts:has(button:nth-of-type(5)) .named { font-size: inherit; } .named strong { font-size: .86rem; } .named small { font-size: .76rem; } }
 @media (prefers-reduced-transparency: reduce) { .slide[data-tone=art] :is(.said, .foot), .app[data-glass] > .bar::before { background: #fff; } .slide[data-tone=film] .foot { background: #1b3650; } }
+
+/* "Was this useful?" stands where the buttons stood, at their height. */
+.acts[hidden] { display: none; } .acts.useful { min-height: 48px; padding-left: .5rem; } .acts.useful strong { margin-right: auto; font-size: .95rem; font-weight: 650; white-space: nowrap; }
+.slide .acts.useful button:not(.x) { width: auto; min-width: 54px; height: 38px; margin: 5px 3px; padding: 0 .9rem; border-radius: 19px; font-weight: 700; background: #fff; color: var(--ink); box-shadow: var(--rim), 0 5px 12px -7px rgb(25 80 130 / .4); } .slide .acts.useful .x { width: 40px; height: 48px; } .slide .acts.useful .x .ic { width: 20px; height: 20px; }
+.slide[data-kind=reel] .acts.useful { min-height: 54px; } @media (max-width: 359px) { .acts.useful strong { font-size: .88rem; } .slide .acts.useful button:not(.x) { min-width: 46px; padding: 0 .65rem; } }

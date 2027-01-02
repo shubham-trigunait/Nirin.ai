@@ -186,6 +186,7 @@ export async function collect(): Promise<string> {
     await q(`delete from items i where created_at < now() - interval '120 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from items i where status='found' and created_at < now() - interval '1 day' and not exists (select 1 from finds f where f.item_id=i.id) and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from items i where status='mail' and created_at < now() - interval '30 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
+    await q(`update views set stay=null, useful=null where at < now() - interval '60 days' and (stay is not null or useful is not null)`);
     await q(`delete from learned where at < now() - interval '60 days'`); await q(`delete from days where day < current_date - 60`);
     await q(`delete from follows where via='import' and created_at < now() - interval '30 days'`); // YouTube's limit on keeping account data
     const thin = await q<{ name: string }>(`select t.name from topics t where owner is null and (select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN} order by id`);

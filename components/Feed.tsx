@@ -14,6 +14,7 @@ import { Player, type PlayerHandle, type Sound } from './Player';
 import { Ring } from './Ring';
 import { Shell } from './Shell';
 import { Slide } from './Slide';
+import { answerUseful, useVisit } from './visits';
 import { viewName, Views, type TopicPill, type View } from './Views';
 
 const EVERY = 10;
@@ -104,6 +105,14 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
     return () => clearTimeout(t);
   }, [now]);
 
+  useVisit(now?.kind === 'item' ? now.item.id : null);
+  // Now and then, after a post was finished, one tap says whether it was useful. At most three times a visit.
+  const [asked, setAsked] = useState<number | null>(null), done = useRef({ ids: new Set<number>(), next: 2 + Math.floor(Math.random() * 3), times: 0 });
+  const ended = (id: number) => {
+    const d = done.current; if (d.ids.has(id)) return;
+    d.ids.add(id); if (d.ids.size >= d.next && d.times < 3) { d.times++; d.next = d.ids.size + 7; setAsked(id); }
+  };
+  const onUseful = useCallback((id: number, yes: boolean | null) => { setAsked(null); if (yes !== null) answerUseful(id, yes); }, []);
   // Time and finished posts. Counts only while the app is on screen and the person is there.
   const showing = useRef<FeedItem | null>(null); showing.current = now?.kind === 'item' ? now.item : null;
   const flat = useRef(plain); flat.current = plain;
@@ -119,7 +128,7 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
       if (!item) return;
       if (item.id !== on) { on = item.id; stay = 0; }
       if (!w || w.on) stay += gap;
-      if (stay >= needed(item, w?.length ?? 0)) finished(item.id);
+      if (stay >= needed(item, w?.length ?? 0)) { finished(item.id); ended(item.id); }
     }, 1000);
     const hide = () => { if (document.visibilityState === 'hidden') give(true); else last = Date.now(); };
     const signs = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const, feed = box.current;
@@ -171,7 +180,7 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
         </div>)}
       <main className="feed" ref={box} tabIndex={-1}>
         {entries.map((e, n) => e.kind === 'item'
-          ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} sound={n === active ? sound : 'off'} hear={hear} plain={plain} last={n === entries.length - 1 && !more} art={arts[e.item.id]} onArt={onArt} />
+          ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} sound={n === active ? sound : 'off'} hear={hear} plain={plain} last={n === entries.length - 1 && !more} art={arts[e.item.id]} onArt={onArt} ask={asked === e.item.id} onUseful={onUseful} />
           : e.kind === 'rest' ? (
             <section key="rest" className="slide done" data-n={n} aria-label="Your goal for today">
               <div className="face"><Ring done={1} goal={1} size={132} width={6} /><Avatar size={106} /></div><h2>That is your {p?.goal ?? 10} for today</h2>

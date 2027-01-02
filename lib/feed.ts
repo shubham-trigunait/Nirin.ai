@@ -3,6 +3,7 @@ import { mix, shareFor } from './mix';
 import { LIVE } from './post';
 import { weights } from './persona';
 import { introBullets } from './summary';
+import { NONE, tasteOf } from './taste';
 import { FORMATS, PLATFORMS, type FeedItem } from './types';
 import type { Profile } from './visitor';
 
@@ -26,6 +27,7 @@ type Ask = { visitor: string; profile: Profile; filters?: Filters; exclude?: num
  * Order: usefulness, votes, what the person told us and who they follow, where they live, minus age and what they have already seen.
  * A topic added in the last few days comes first, with its best unseen items, and stays a little ahead after that. No topic can crowd out the others.
  * Only topics they chose are included. What was found for a topic someone added (finds) is matched to its owner here, and shown to nobody else. Repeats from one creator are pushed down.
+ * What someone finishes, saves, shares and skips moves a post by at most 25 points (lib/taste.ts), so a usefulness score still decides what is good.
  * In the feed itself, YouTube Shorts are then spread through each page, more or fewer of them by what the person finishes (lib/mix.ts).
  * Things people share (see lib/post.ts) appear to those who follow the topic they were shared under, near the top while they are new, though no one person can fill the feed.
  */
@@ -34,6 +36,7 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
   const fresh = Object.entries(profile.added ?? {}).filter(([, at]) => +new Date(at) > Date.now() - NEW_DAYS * 86400_000).sort((a, b) => b[1].localeCompare(a[1])).map(([id]) => Number(id));
   const each = Math.max(1, Math.min(4, Math.floor(8 / (fresh.length || 1))));
   const size = Math.min(60, limit), blend = !only && !tags?.length && !person && !filters.format && !filters.from && !filters.saved && !filters.shared;
+  const from = since ?? new Date().toISOString(), taste = filters.saved || person || only ? NONE : await tasteOf(visitor, from);
   const part = blend ? shareFor(visitor, profile.answers) : 0;
   const rows = await q<any>(
     `with live as (
@@ -46,13 +49,17 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
            + case when exists (select 1 from users u where u.id = $1 and u.city <> '' and (position(' ' || lower(u.city) || ' ' in words.said) > 0 or position(' ' || lower(u.country) || ' ' in words.said) > 0)) then 12 else 0 end
            - case when exists (select 1 from views v where v.visitor = $1 and v.item_id = i.id and v.at < $6::timestamptz) then 70 else 0 end
            - case when me.vote = -1 then 200 else 0 end
+           + greatest(-25, least(25, coalesce(greatest((liked.by->'topics'->>(i.topic_id::text))::real, (liked.by->'topics'->>(i.topic2::text))::real), 0) + coalesce((liked.by->'creators'->>lower(i.creator))::real, 0) + coalesce((liked.by->'formats'->>(i.platform || '/' || i.format))::real, 0)
+               + greatest(-8, least(8, coalesce((select sum(g.value::real) from jsonb_each_text(liked.by->'tags') g where position(' ' || g.key || ' ' in i.tags) > 0), 0)))))
+           + case when i.created_at > (liked.by->>'last')::timestamptz then 6 else 0 end
            - 1.5 * extract(epoch from now() - greatest(i.published_at, sh.at)) / 86400 as heat,
          coalesce(f.id, case when shown.second then t2.id end, case when by.own then sh.topic_id end, t.id) as under,
          case when f.id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then f.id when t.id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then t.id when t2.id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then t2.id when sh.topic_id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) then sh.topic_id end as novel,
          case when sh.username is not null then json_build_object('username', sh.username, 'photo', sh.photo, 'mine', sh.mine, 'more', sh.n - 1) end as shared_by, sh.username as sharer, sh.at as shared_at,
          exists (select 1 from shares s where s.item_id = i.id and s.visitor = $1 and s.state in ${LIVE}) as posted,
-         exists (select 1 from views v where v.visitor = $1 and v.item_id = i.id and v.at < $6::timestamptz) as seen
-       from items i left join topics t on t.id = i.topic_id and (t.owner is null or t.owner = $1)
+         exists (select 1 from views v where v.visitor = $1 and v.item_id = i.id and v.at < $6::timestamptz) as seen,
+         liked.by->'met' <> '[]'::jsonb and i.score >= 60 and i.owner is null and not (liked.by->'met' ? lower(i.creator)) as fresh_maker, coalesce((liked.by->'seen'->>(i.topic_id::text))::int, 0) as met_topic
+       from items i cross join (select $15::text::jsonb as by) liked left join topics t on t.id = i.topic_id and (t.owner is null or t.owner = $1)
        left join topics t2 on t2.id = i.topic2 and t2.owner is null
        cross join lateral (select $7::text <> '[]' and t2.id in (select value::int from jsonb_array_elements_text($7::text::jsonb)) and (t.id is null or t.id not in (select value::int from jsonb_array_elements_text($7::text::jsonb))) as second) shown
        cross join lateral (select t2.id in (select value::int from jsonb_array_elements_text($11::text::jsonb)) and (t.id is null or t.id not in (select value::int from jsonb_array_elements_text($11::text::jsonb))) as second) fresh
@@ -80,13 +87,14 @@ export async function getFeed({ visitor, profile, filters = {}, exclude = [], on
        + case when novel is null or seen then 0 when row_number() over (partition by novel, seen order by heat desc, id desc) > ${each} then 8 ${exclude.length ? 'else 15' : `else 10000 - 1000 * row_number() over (partition by novel, seen order by heat desc, id desc)
            - 200 * (select x.ord from jsonb_array_elements_text($11::text::jsonb) with ordinality x(value, ord) where x.value::int = novel limit 1)`} end as place from live),
      lined as (select *, row_number() over (order by case when $4::boolean then extract(epoch from touched) end desc nulls last, case when $12::text is not null then shared_at end desc nulls last, place desc, id desc) as line,
-       row_number() over (partition by platform = 'youtube' and format = 'short' and not seen and vote <> -1 order by place desc, id desc) as own_line from spread)
-     select id, platform, url, title, excerpt, creator, creator_url, thumb, embed_id, format, coalesce(nullif(why, ''), reason) as reason, bullets, published_at, topic, color, vote, saved, shared_by, posted, seen, place
-     from lined where ${blend ? `own_line <= ${size}` : `line > ${Math.max(0, Math.floor(offset))} and line <= ${Math.max(0, Math.floor(offset)) + size}`} order by line`,
+       row_number() over (partition by platform = 'youtube' and format = 'short' and not seen and vote <> -1 order by place desc, id desc) as own_line,
+       case when fresh_maker and not seen and vote <> -1 then row_number() over (partition by fresh_maker and not seen and vote <> -1 order by met_topic, score desc, id desc) end as novel_line from spread)
+     select id, platform, url, title, excerpt, creator, creator_url, thumb, embed_id, format, coalesce(nullif(why, ''), reason) as reason, bullets, published_at, topic, color, vote, saved, shared_by, posted, seen, place, novel_line
+     from lined where ${blend ? `(own_line <= ${size} or novel_line <= 3)` : `line > ${Math.max(0, Math.floor(offset))} and line <= ${Math.max(0, Math.floor(offset)) + size}`} order by line`,
     [visitor, filters.format ?? null, filters.from ?? null, filters.saved === '1', JSON.stringify(weights(profile.answers, Object.keys(profile.goals))),
-      since ?? new Date().toISOString(), JSON.stringify(profile.topics), only ?? null, JSON.stringify(exclude), JSON.stringify(tags ?? []),
-      JSON.stringify(fresh), person ?? null, filters.shared === '1', filters.topic ?? null]);
-  return (blend ? mix(rows, await part, size) : rows).map(({ seen: _, place: __, ...r }: any) => {
+      from, JSON.stringify(profile.topics), only ?? null, JSON.stringify(exclude), JSON.stringify(tags ?? []),
+      JSON.stringify(fresh), person ?? null, filters.shared === '1', filters.topic ?? null, JSON.stringify(taste)]);
+  return (blend ? mix(rows, await part, size, !exclude.length) : rows).map(({ seen: _, place: __, novel_line: ___, ...r }: any) => {
     const bullets = r.bullets ? JSON.parse(r.bullets) : null, intro = introBullets(r.excerpt);
     return { ...r, bullets: bullets ?? (intro.length || !r.reason ? intro : [`${r.reason.replace(/[.\s]+$/, '')}.`]), summarised: !!bullets, published_at: new Date(r.published_at).toISOString() };
   });

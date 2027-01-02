@@ -26,8 +26,8 @@ function embedUrl(i: FeedItem, auto: boolean): string | null {
 const inGmail = (i: FeedItem) => i.url.startsWith('https://mail.google.com/');
 const site = (i: FeedItem) => (i.platform === 'web' ? new URL(i.url).hostname.replace(/^www\./, '') : PLATFORMS[i.platform]);
 
-type Props = { item: FeedItem; n: number; active: boolean; near: boolean; sound: Sound; hear: (on: boolean) => void; plain: boolean; last: boolean; art?: Art; onArt: (id: number, a: Art) => void };
-export const Slide = memo(function Slide({ item, n, active, near, sound, hear, plain, last, art, onArt }: Props) {
+type Props = { item: FeedItem; n: number; active: boolean; near: boolean; sound: Sound; hear: (on: boolean) => void; plain: boolean; last: boolean; art?: Art; onArt: (id: number, a: Art) => void; /** Ask whether this post was useful. */ ask: boolean; onUseful: (id: number, yes: boolean | null) => void };
+export const Slide = memo(function Slide({ item, n, active, near, sound, hear, plain, last, art, onArt, ask, onUseful }: Props) {
   const [vote, setVote] = useState(item.vote);
   const [saved, setSaved] = useState(item.saved);
   const [note, setNote] = useState(''), [sheet, setSheet] = useState<'audience' | 'by' | ''>(''), [posted, setPosted] = useState(item.posted);
@@ -57,7 +57,8 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
         {by && (<div className="by"><Link href={`/u/${by.username}`}><Face photo={by.photo} size={22} /><span>{by.mine ? 'Shared by you' : <>Shared by <strong>@{by.username}</strong>{by.more > 0 && ` and ${by.more} ${by.more === 1 ? 'other' : 'others'}`}</>}</span></Link>{!by.mine && <button onClick={() => setSheet('by')} aria-haspopup="dialog" aria-label={`Report this or hide @${by.username}`}><Icon name="more" /></button>}</div>)}
         {!short && <p className="owner">{item.creator_url ? <a href={item.creator_url} target="_blank" rel="noopener">{item.creator}</a> : <strong>{item.creator}</strong>}
           <span role="status" suppressHydrationWarning>{note || (yt && sound === 'blocked' ? 'Tap the video for sound' : last ? 'You are all caught up' : `${site(item)}, ${ago(item.published_at)}`)}</span></p>}
-        <div className="acts">
+        {ask && <Useful onPick={(yes) => { onUseful(item.id, yes); if (yes !== null) setNote(yes ? 'Thanks. More like this' : 'Thanks. Less like this'); }} />}
+        <div className="acts" hidden={ask}>
           {short ? <a className="open named" href={item.url} target="_blank" rel="noopener" aria-label={`${item.title}, by ${item.creator}. Open on YouTube`}><strong>{item.title}</strong><small role="status">{note || (sound === 'blocked' ? 'Tap the video for sound' : last ? 'You are all caught up' : item.creator)}</small></a> : <a className="open" href={item.url} target="_blank" rel="noopener"><Icon name="open" />{inGmail(item) ? 'Open in Gmail' : item.format === 'article' ? 'Full article' : item.format === 'podcast' ? 'Full episode' : site(item)}</a>}
           {yt && !plain && <button onClick={() => hear(sound !== 'on')} aria-label={sound === 'on' ? 'Turn sound off' : 'Turn sound on'}><Icon name={sound === 'on' ? 'sound' : 'muted'} /></button>}
           <button onClick={() => cast(1)} aria-pressed={vote === 1} aria-label="More like this"><Icon name="up" fill={vote === 1} /></button>
@@ -70,7 +71,15 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
       {sheet === 'by' && by && <SharedBy id={item.id} username={by.username} onDone={setNote} onClose={() => setSheet('')} />}
     </article>
   );
-}, (a, b) => a.item === b.item && a.n === b.n && a.active === b.active && a.near === b.near && a.last === b.last && a.sound === b.sound && a.plain === b.plain && a.art === b.art);
+}, (a, b) => a.item === b.item && a.n === b.n && a.active === b.active && a.near === b.near && a.last === b.last && a.sound === b.sound && a.plain === b.plain && a.art === b.art && a.ask === b.ask);
+
+/** Takes the place of the buttons for a moment, at the same height, so nothing moves. Early taps were meant for the buttons, so they are ignored. */
+function Useful({ onPick }: { onPick: (yes: boolean | null) => void }) {
+  const since = useRef(0), pick = useRef(onPick); pick.current = onPick;
+  useEffect(() => { since.current = performance.now(); const t = setTimeout(() => pick.current(null), 9000); return () => clearTimeout(t); }, []);
+  const tap = (yes: boolean | null) => { if (performance.now() - since.current > 600) onPick(yes); };
+  return <div className="acts useful" role="group" aria-label="Was this useful?"><strong>Was this useful?</strong><button onClick={() => tap(true)}>Yes</button><button onClick={() => tap(false)}>No</button><button className="x" onClick={() => tap(null)} aria-label="Close"><Icon name="close" /></button></div>;
+}
 
 /** An article, episode or long video as one screen: headline and points, shrunk step by step until all of it fits. */
 function Reading({ item, src, active, near, plain }: { item: FeedItem; src: string | null; active: boolean; near: boolean; plain: boolean }) {

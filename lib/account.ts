@@ -52,7 +52,7 @@ async function merge(from: string, to: string) {
   await q('update items set owner=$2 where owner=$1', [from, to]);
   await q(`insert into reactions (item_id, visitor, vote, saved, updated_at) select item_id, $2, vote, saved, updated_at from reactions where visitor=$1 on conflict do nothing`, [from, to]);
   await q(`insert into follows (visitor, platform, handle, label, url, via, last_run, created_at, source) select $2, platform, handle, label, url, via, last_run, created_at, source from follows where visitor=$1 on conflict do nothing`, [from, to]);
-  await q(`insert into views (visitor, item_id, at) select $2, item_id, at from views where visitor=$1 on conflict do nothing`, [from, to]);
+  await q(`insert into views (visitor, item_id, at, stay, useful) select $2, item_id, at, stay, useful from views where visitor=$1 on conflict do nothing`, [from, to]);
   await q(`insert into picks (visitor, item_id, created_at, source) select $2, item_id, created_at, source from picks where visitor=$1 on conflict do nothing`, [from, to]);
   await mergeTopics(from, to);
   await q(`insert into learned (visitor, item_id, day, at) select $2, item_id, day, at from learned where visitor=$1 on conflict do nothing`, [from, to]);

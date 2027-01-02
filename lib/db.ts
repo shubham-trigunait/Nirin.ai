@@ -255,6 +255,13 @@ update topics t set checked_at = null where owner is null and exists (select 1 f
 insert into tally (name, n) values ('more_shorts', 1) on conflict do nothing;
 `;
 
+/** Sixteenth upgrade: how long someone stayed on a post, and whether they called it useful. Empty means not known. Cleared after 60 days. */
+const UPGRADE_16 = `
+select pg_advisory_xact_lock(7356);
+alter table views add column if not exists stay real;
+alter table views add column if not exists useful boolean;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -333,6 +340,8 @@ async function init(): Promise<Runner> {
   if (!daily) await db.exec(UPGRADE_14 + UPGRADE_5);
   const [{ shorts }] = await db.query(`select exists (select 1 from tally where name='more_shorts') as shorts`);
   if (!shorts) await db.exec(UPGRADE_15);
+  const [{ tasted }] = await db.query(`select exists (select 1 from information_schema.columns where table_schema='public' and table_name='views' and column_name='useful') as tasted`);
+  if (!tasted) await db.exec(UPGRADE_16);
   return db;
 }
 
