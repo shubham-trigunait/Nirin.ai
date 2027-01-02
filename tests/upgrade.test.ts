@@ -62,3 +62,12 @@ test('official and market sources arrive once', { skip: !!process.env.DATABASE_U
   run(`await q("delete from topics where name='Markets and trading'"); await q("delete from sources where value='https://finshots.in/rss/'");`);
   assert.deepEqual(JSON.parse(run(count)), [0, 2], 'what the owner removes stays removed');
 });
+
+/** Turned-down market posts get a second look, and nothing else does. */
+test('market posts are judged again once, and the two channels arrive', { skip: !!process.env.DATABASE_URL }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nirin-chan-'));
+  const run = (code: string) => execFileSync('npx', ['tsx', '-e', `(async () => { const { q } = await import('./lib/db.ts'); ${code} process.exit(0); })();`], { encoding: 'utf8', env: { ...process.env, PGLITE_DIR: dir } }).trim().split('\n').at(-1)!;
+  run(`await q("delete from tally where name='two_channels'"); await q("delete from sources where kind='yt_channel'"); for (const [u, s] of [['https://wolfstreet.com/a', 'rejected'], ['https://wolfstreet.com/b', 'published'], ['https://other.com/wolfstreet.com/', 'rejected']]) await q("insert into items (platform,url,title,excerpt,creator,format,status,score,published_at) values ('web',$1,'t','e','c','article',$2,50,now())", [u, s]);`);
+  const look = `console.log(JSON.stringify([(await q("select url from items order by url")).map((r) => r.url), (await q("select t.name from sources s join topics t on t.id=s.topic_id where s.kind='yt_channel' order by 1")).map((r) => r.name)]));`;
+  assert.deepEqual(JSON.parse(run(look)), [['https://other.com/wolfstreet.com/', 'https://wolfstreet.com/b'], ['Business and startups', 'Psychology']]);
+});

@@ -29,7 +29,8 @@ export const DEFAULT_TOPICS: { name: string; description: string; keywords: stri
     description: 'How companies are built and run: strategy, business models, go-to-market, real company breakdowns.',
     keywords: 'startup, founder, business model, strategy, revenue, pricing, growth, company, market',
     sources: [['yt_shorts', 'business case study explained'], ['hn_search', 'startup'],
-      ['feed', 'https://inc42.com/feed/'], ['feed', 'https://finshots.in/rss/'], ['feed', 'https://www.notboring.co/feed'], ['feed', 'https://fs.blog/feed/'], ['feed', 'https://www.ycombinator.com/blog/rss/']],
+      ['feed', 'https://inc42.com/feed/'], ['feed', 'https://finshots.in/rss/'], ['feed', 'https://www.notboring.co/feed'], ['feed', 'https://fs.blog/feed/'], ['feed', 'https://www.ycombinator.com/blog/rss/'],
+      ['yt_channel', 'UCB_x_yWjqNgaxQKuKd14EpA']], // Inside Business Stories
   },
   {
     name: 'Career growth',
@@ -102,7 +103,8 @@ export const MORE_TOPICS: typeof DEFAULT_TOPICS = [
     sources: [['feed', 'https://www.biggerpockets.com/blog/feed'], ['feed', 'https://propmodo.com/feed/'], ['feed', 'https://www.constructiondive.com/feeds/news/']] },
   { name: 'Psychology', description: 'Research on how people think, decide and behave, explained clearly. Not therapy or medical advice.',
     keywords: 'psychology, behavior, behaviour, cognitive, bias, motivation, habit, decision, brain',
-    sources: [['feed', 'https://www.psypost.org/feed/'], ['feed', 'https://behavioralscientist.org/feed/'], ['feed', 'https://www.spring.org.uk/feed']] },
+    sources: [['feed', 'https://www.psypost.org/feed/'], ['feed', 'https://behavioralscientist.org/feed/'], ['feed', 'https://www.spring.org.uk/feed'],
+      ['yt_channel', 'UCZfHu9Du_vkVPBu8fV6jXuw']] }, // The Behaviour Journal
   { name: 'Science', description: 'Discoveries and ideas in physics, biology, maths, space and earth science, explained for general readers.',
     keywords: 'science, physics, biology, space, astronomy, research, discovery, mathematics, chemistry',
     sources: [['feed', 'https://www.quantamagazine.org/feed/'], ['feed', 'https://www.sciencedaily.com/rss/top/science.xml'], ['feed', 'https://www.sciencenews.org/feed']] },

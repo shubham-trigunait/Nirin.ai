@@ -87,10 +87,13 @@ export async function resort(most = 90): Promise<void> {
   }
 }
 
-/** Marks the chosen shared topics that have next to nothing in them yet, so that they can be filled at once instead of tomorrow. */
+/** A topic to fill now: next to nothing in it, or a new source nobody has looked at yet. Sources that wait for a key do not count. */
+const WANTING = `((select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN}
+  or exists (select 1 from sources s where s.topic_id=t.id and s.enabled and s.kind in ('feed', 'hn_search') and s.last_status is null))`;
+/** Marks the chosen shared topics that want filling, so that it happens at once instead of tomorrow. */
 export async function emptyOnes(ids: number[]): Promise<number[]> {
   return (await q<{ id: number }>(`update topics t set state='finding', checked_at=now() where owner is null and id in (select value::int from jsonb_array_elements_text($1::text::jsonb))
-    and (checked_at is null or checked_at < now() - interval '12 hours') and (select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
+    and (checked_at is null or checked_at < now() - interval '12 hours') and ${WANTING} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
 }
 /**
  * Topics nobody has filled yet start to fill as soon as anyone uses the app, a few at a time. Each is claimed first, and tried at most twice a day,
@@ -98,7 +101,7 @@ export async function emptyOnes(ids: number[]): Promise<number[]> {
  */
 export async function topUp(most = 7): Promise<void> {
   const thin = await q<{ id: number }>(`select id from topics t where owner is null and (checked_at is null or checked_at < now() - interval '12 hours')
-    and (select count(*) from items i where t.id in (i.topic_id, i.topic2) and i.status='published') < ${THIN} order by checked_at nulls first, id limit ${most}`);
+    and ${WANTING} order by checked_at nulls first, id limit ${most}`);
   const mine = thin.length ? await emptyOnes(thin.map((t) => t.id)) : [];
   if (mine.length) await fill(mine);
   await resort();

@@ -213,6 +213,17 @@ insert into sources (kind, value, topic_id) select 'feed', v.url, t.id from (val
 insert into tally (name, n) values ('market_sources', 1) on conflict do nothing;
 `;
 
+/** Twelfth upgrade: two YouTube channels. Market posts turned down by stricter rules are looked at again, and topics with new sources are filled soon. */
+const UPGRADE_12 = `
+select pg_advisory_xact_lock(7352);
+insert into sources (kind, value, topic_id) select 'yt_channel', v.id, t.id from (values ('Business and startups', 'UCB_x_yWjqNgaxQKuKd14EpA'), ('Psychology', 'UCZfHu9Du_vkVPBu8fV6jXuw')) v(name, id)
+  join topics t on t.name = v.name and t.owner is null where not exists (select 1 from tally where name = 'two_channels') on conflict do nothing;
+delete from items where status = 'rejected' and owner is null and url ~ '^https://(www\\.)?(wolfstreet|quantpedia|alphaarchitect|thedailybrief\\.zerodha)\\.com/' and not exists (select 1 from tally where name = 'two_channels');
+update sources set last_status = null where value in ('https://wolfstreet.com/feed/', 'https://quantpedia.com/feed/', 'https://alphaarchitect.com/feed/', 'https://thedailybrief.zerodha.com/feed') and not exists (select 1 from tally where name = 'two_channels');
+update topics set checked_at = null where owner is null and name in ('Markets and trading', 'Finance', 'Economics', 'Business and startups') and not exists (select 1 from tally where name = 'two_channels');
+insert into tally (name, n) values ('two_channels', 1) on conflict do nothing;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -283,6 +294,8 @@ async function init(): Promise<Runner> {
   }
   const [{ market }] = await db.query(`select exists (select 1 from tally where name='market_sources') as market`);
   if (!market) await db.exec(UPGRADE_11);
+  const [{ channels }] = await db.query(`select exists (select 1 from tally where name='two_channels') as channels`);
+  if (!channels) await db.exec(UPGRADE_12);
   return db;
 }
 
