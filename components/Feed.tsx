@@ -9,19 +9,17 @@ import { Ask } from './Ask';
 import { Avatar, Icon } from './Icons';
 import { Player, type PlayerHandle, type Sound } from './Player';
 import { Shell } from './Shell';
-import { SignIn } from './SignIn';
 import { Slide } from './Slide';
 
 const EVERY = 10;
-/** One invitation each, after this many items. */
-const JOIN_AT = 5, CONNECT_AT = 15, WAIT_DAYS = 7;
+/** One invitation to connect accounts, after this many items. */
+const CONNECT_AT = 15, WAIT_DAYS = 7;
 const LATER = 'nirin_later';
 const later = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(LATER) ?? '{}') ?? {}; } catch { return {}; } };
 type Filters = { format?: string; from?: string };
-type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number } | { kind: 'join' } | { kind: 'connect' };
-type Ways = { google: boolean; email: boolean; phone: boolean };
+type Entry = { kind: 'item'; item: FeedItem } | { kind: 'ask'; q: Question; slot: number } | { kind: 'connect' };
 
-export function Feed({ initial, questions, page, since, name, tagline, own, join, connect }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; name: string; tagline: string; own: Own[]; join: Ways | null; connect: boolean }) {
+export function Feed({ initial, questions, page, since, name, tagline, own, connect }: { initial: FeedItem[]; questions: Question[]; page: number; since: string; name: string; tagline: string; own: Own[]; connect: boolean }) {
   const [items, setItems] = useState(initial);
   const [filters, setFilters] = useState<Filters>({});
   const [active, setActive] = useState(0);
@@ -30,17 +28,15 @@ export function Feed({ initial, questions, page, since, name, tagline, own, join
   const [sound, setSound] = useState<Sound>('off'), [plain, setPlain] = useState(false);
   const player = useRef<PlayerHandle>(null);
   const hear = useCallback((on: boolean) => player.current?.sound(on), []);
-  const [answered, setAnswered] = useState<Record<number, string>>({});
   const [sheet, setSheet] = useState(false);
   const [mine, setMine] = useState(own), [news, setNews] = useState<Own | null>(null), [skip, setSkip] = useState<Record<string, boolean>>({});
-  useEffect(() => { const l = later(), old = (k: string) => Date.now() - (l[k] ?? 0) < WAIT_DAYS * 86400_000; setSkip({ join: old('join'), connect: old('connect') }); }, []);
+  useEffect(() => { const l = later(), old = (k: string) => Date.now() - (l[k] ?? 0) < WAIT_DAYS * 86400_000; setSkip({ connect: old('connect') }); }, []);
   const busy = useRef(false), box = useRef<HTMLElement>(null), seen = useRef(new Set<number>()), turn = useRef(0);
 
   // After every tenth item comes one question, until there are none left to ask.
   const entries: Entry[] = [];
   items.forEach((item, i) => {
     entries.push({ kind: 'item', item });
-    if (i + 1 === JOIN_AT && join && !skip.join) entries.push({ kind: 'join' });
     if (i + 1 === CONNECT_AT && connect && !skip.connect) entries.push({ kind: 'connect' });
     const slot = (i + 1) / EVERY - 1;
     if (Number.isInteger(slot) && questions[slot]) entries.push({ kind: 'ask', q: questions[slot], slot });
@@ -102,9 +98,9 @@ export function Feed({ initial, questions, page, since, name, tagline, own, join
   }, [go]);
 
   // An answer changes what comes next, so everything after the question is chosen again.
-  const learned = (slot: number, label: string) => {
-    setAnswered((a) => ({ ...a, [slot]: label }));
-    load(items.slice(0, (slot + 1) * EVERY), filters, true);
+  const learned = async (slot: number) => {
+    await load(items.slice(0, (slot + 1) * EVERY), filters, true);
+    setTimeout(() => go(1), 80);
   };
   const choose = (f: Filters) => { setFilters(f); setItems([]); setActive(0); setMore(true); setSheet(false); box.current?.scrollTo(0, 0); load([], f, true); };
   /** Puts what was found for a new topic right after the item in view. */
@@ -113,7 +109,7 @@ export function Feed({ initial, questions, page, since, name, tagline, own, join
     await load(items.slice(0, entries.slice(0, active + 1).filter((e) => e.kind === 'item').length), {}, true, t.id);
     setFilters({}); setTimeout(() => go(1), 80);
   };
-  const notNow = (k: 'join' | 'connect') => { try { localStorage.setItem(LATER, JSON.stringify({ ...later(), [k]: Date.now() })); } catch { /* private window */ } go(1); };
+  const notNow = (k: 'connect') => { try { localStorage.setItem(LATER, JSON.stringify({ ...later(), [k]: Date.now() })); } catch { /* private window */ } go(1); };
   const filtered = !!(filters.format || filters.from);
   const video = now?.kind === 'item' && now.item.platform === 'youtube' && now.item.embed_id ? now.item : null;
   const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
@@ -128,11 +124,6 @@ export function Feed({ initial, questions, page, since, name, tagline, own, join
       <main className="feed" ref={box} tabIndex={-1}>
         {entries.map((e, n) => e.kind === 'item'
           ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} sound={n === active ? sound : 'off'} hear={hear} plain={plain} last={n === entries.length - 1 && !more} />
-          : e.kind === 'join' ? (
-            <section key="join" className="slide invite" data-n={n} aria-label="Sign up">
-              <Avatar size={96} /><h2>Want me to remember this?</h2><p>Sign up to keep your feed, topics and Library on every device. It takes a few seconds.</p>
-              <SignIn {...join!} /><button className="link" onClick={() => notNow('join')}>Not now</button>
-            </section>)
           : e.kind === 'connect' ? (
             <section key="connect" className="slide invite" data-n={n} aria-label="Connect your accounts">
               <Avatar size={96} /><h2>Bring in what you already follow</h2><p>Connect YouTube for new videos from your channels, or Gmail for short summaries of your newsletters. I can only view them.</p>
@@ -140,9 +131,7 @@ export function Feed({ initial, questions, page, since, name, tagline, own, join
             </section>)
           : (
             <section key={`q${e.q.id}`} className="slide asking" data-n={n} aria-label="A question from Nirin">
-              {answered[e.slot]
-                ? <div className="ask"><h2>{answered[e.slot] === '-' ? 'No problem.' : 'Got it.'}</h2><p>{answered[e.slot] === '-' ? 'I will ask something else later.' : `“${answered[e.slot]}” now shapes what comes next. You can change it in Settings.`}</p><button className="solid" onClick={() => go(1)}>Keep going</button></div>
-                : <Ask q={e.q} onDone={(l) => learned(e.slot, l)} onSkip={() => { setAnswered((a) => ({ ...a, [e.slot]: '-' })); go(1); }} />}
+              <Ask q={e.q} onDone={() => learned(e.slot)} onSkip={() => go(1)} />
             </section>
           ))}
         {!entries.length && !failed && finding.length > 0 && !filtered ? <div className="blank finding"><Avatar size={96} /><h2>Finding the best on {finding[0].name}</h2><p role="status">I am reading good sites on it and summing up what is useful. This takes about a minute.</p></div> : !entries.length && !failed && (more ? <p className="wait" role="status">Finding things for you</p> : (

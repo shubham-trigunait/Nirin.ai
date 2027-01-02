@@ -1,5 +1,5 @@
 import { tagByWords } from './classify';
-import { DEFAULT_TOPICS, COLORS } from './defaults';
+import { COLORS, DEFAULT_TOPICS, MORE_TOPICS } from './defaults';
 
 type Row = Record<string, any>;
 type Runner = { query(sql: string, params?: unknown[]): Promise<Row[]>; exec(sql: string): Promise<void> };
@@ -181,6 +181,14 @@ async function connect(): Promise<Runner> {
   };
 }
 
+async function seed(db: Runner, topics: typeof DEFAULT_TOPICS, from: number) {
+  for (const [i, t] of topics.entries()) {
+    const [row] = await db.query(`insert into topics (name, description, keywords, color) values ($1,$2,$3,$4)
+      on conflict (coalesce(owner, ''), lower(name)) do update set name = excluded.name returning id`, [t.name, t.description, t.keywords, COLORS[(from + i) % COLORS.length]]);
+    for (const [kind, value] of t.sources) await db.query('insert into sources (kind, value, topic_id) values ($1,$2,$3) on conflict do nothing', [kind, value, row.id]);
+  }
+}
+
 async function init(): Promise<Runner> {
   const db = await connect();
   const [{ ready }] = await db.query(`select to_regclass('public.runs') is not null as ready`);
@@ -204,16 +212,16 @@ async function init(): Promise<Runner> {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);
   }
   const [{ n }] = await db.query('select count(*)::int as n from topics where owner is null');
-  if (n === 0) {
-    for (const [i, t] of DEFAULT_TOPICS.entries()) {
-      const [row] = await db.query(
-        `insert into topics (name, description, keywords, color) values ($1,$2,$3,$4)
-         on conflict (coalesce(owner, ''), lower(name)) do update set name = excluded.name returning id`,
-        [t.name, t.description, t.keywords, COLORS[i % COLORS.length]]);
-      for (const [kind, value] of t.sources) {
-        await db.query('insert into sources (kind, value, topic_id) values ($1,$2,$3) on conflict do nothing', [kind, value, row.id]);
-      }
+  const [{ wider }] = await db.query(`select exists (select 1 from tally where name='wider_topics') as wider`);
+  if (!wider) {
+    if (n === 0) await seed(db, DEFAULT_TOPICS, 0);
+    else {
+      // 'Everything' meant the topics of the time. People keep those rather than waking up to twenty more.
+      await db.query(`update profiles p set topics = (select json_agg(t.id order by t.id)::text from topics t where t.owner is null or t.owner = p.visitor) where topics = '[]'`);
+      await db.query(`update topics set name='AI' where owner is null and name='AI and technology' and not exists (select 1 from topics where owner is null and lower(name)='ai')`);
     }
+    await seed(db, MORE_TOPICS, n || DEFAULT_TOPICS.length);
+    await db.query(`insert into tally (name, n) values ('wider_topics', 1) on conflict do nothing`);
   }
   return db;
 }

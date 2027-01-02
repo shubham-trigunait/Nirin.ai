@@ -25,8 +25,11 @@ export async function admit(list: Candidate[], topics: Topic[], taste: { liked: 
   const urls = [...found.keys()];
   const known = new Set(urls.length
     ? (await q<{ url: string }>(`select url from items where status <> 'found' and url in (select jsonb_array_elements_text($1::text::jsonb))`, [JSON.stringify(urls)])).map((r) => r.url) : []);
-  const fresh = urls.filter((u) => !known.has(u)).map((u) => found.get(u)!)
-    .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt)).slice(0, max);
+  const fresh_ = urls.filter((u) => !known.has(u)).map((u) => found.get(u)!)
+    .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt));
+  // Newest first from each topic's sources in turn, so that topics with busy news sites do not use up the whole allowance.
+  const turns = new Map<number, number>(), order = new Map(fresh_.map((c) => { const k = c.sourceTopicId ?? 0, n = turns.get(k) ?? 0; turns.set(k, n + 1); return [c, n]; }));
+  const fresh = fresh_.sort((a, b) => order.get(a)! - order.get(b)!).slice(0, max);
   const { verdicts, problem } = await classify(fresh, topics, taste);
   let added = 0;
   const bodies = new Map<number, string>();

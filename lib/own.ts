@@ -26,6 +26,13 @@ export const ownTopics = async (visitor: string): Promise<Own[]> => (!visitor ? 
   `select t.id, t.name, t.color, t.state, t.created_at < now() - interval '6 minutes' as old, (select count(*)::int from finds f join items i on i.id=f.item_id where f.topic_id=t.id and i.status <> 'hidden') as found
    from topics t where owner=$1 order by id`, [visitor])).map(({ old, ...t }) => ({ ...t, state: t.found ? (t.state === 'finding' && !old ? 'finding' : 'ready') : t.state === 'finding' && old ? 'empty' : t.state }) as Own));
 
+/** Chosen topics as the feed shows them: the person's own, and shared ones that are being filled for the first time. */
+export const chosenTopics = async (visitor: string, chosen: number[]): Promise<Own[]> => [
+  ...(await ownTopics(visitor)).filter((t) => !chosen.length || chosen.includes(t.id)),
+  ...(await q<Own>(`select id, name, color, found, case when state='finding' and checked_at > now() - interval '5 minutes' then 'finding' when found > 0 then 'ready' else 'empty' end as state
+    from (select t.*, (select count(*)::int from items i where i.topic_id=t.id and i.status='published') as found from topics t where owner is null and checked_at > now() - interval '15 minutes' and id in (select value::int from jsonb_array_elements_text($1::text::jsonb))) x order by id`, [JSON.stringify(chosen)])),
+];
+
 /** What someone typed, as plain words. Empty when it cannot be a topic. */
 export function topicName(raw: unknown): string {
   const s = String(raw ?? '').normalize('NFKC').replace(/[\p{C}<>{}[\]\\`"]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -65,7 +72,7 @@ export type Added = { topic: Own } | { same: { id: number; name: string } };
 /** Checks a topic and adds it. Finding its first items is a separate step, grow(), because it takes longer. */
 export async function addTopic(visitor: string, raw: unknown, anyway: boolean, allowed: () => Promise<boolean>): Promise<Added> {
   const name = topicName(raw);
-  if (!name) throw new Error('Type a topic in a few words, such as personal finance');
+  if (!name) throw new Error('Type a topic in a few words, such as photography');
   if (looksAdult(name, '')) throw new Error('Nirin cannot add that topic. Try another one');
   const mine = await ownTopics(visitor), all = await shared();
   const twin = all.find((t) => t.name.toLowerCase() === name.toLowerCase());

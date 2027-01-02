@@ -85,7 +85,7 @@ test('a full collection with every source, mocked', async () => {
     if (u === 'https://art.test/robots.txt') return ok('User-agent: *\nDisallow: /private');
     throw new Error(`unexpected ${u}`);
   }) as any;
-  assert.equal(await collect(), 'Added 5 of 6 new items. 1 sources failed. Running low: Product management, Ports and shipping, Business and startups, Career growth.');
+  assert.equal(await collect(), 'Added 5 of 6 new items. 1 sources failed. Running low: Product management, Ports and shipping, Business and startups, Career growth and 22 more.');
   const none = { started: true, topics: [] as number[], answers: {} as Record<string, string>, goals: {} };
   const get = (filters = {}, visitor = '', p = {}) => getFeed({ visitor, filters, profile: { ...none, ...p } });
   const feed = await get();
@@ -95,7 +95,7 @@ test('a full collection with every source, mocked', async () => {
   assert.ok(!seen.some((u) => u.includes('127.0.0.1')), 'private addresses are never fetched');
   assert.equal((await get({ format: 'short' })).length, 2);
   assert.equal((await get({}, '', { topics: [ids[0]] })).length, 0);
-  assert.equal(await collect(), 'Added 0 of 0 new items. 1 sources failed. Running low: Product management, Ports and shipping, Business and startups, Career growth.'); assert.equal(claudeCalls, 1, 'known items are not judged twice');
+  assert.equal(await collect(), 'Added 0 of 0 new items. 1 sources failed. Running low: Product management, Ports and shipping, Business and startups, Career growth and 22 more.'); assert.equal(claudeCalls, 1, 'known items are not judged twice');
 
   await q('insert into reactions (item_id, visitor, saved) values ($1,$2,true)', [feed[0].id, 'me']);
   assert.equal((await get({ saved: '1' }, 'me')).length, 1); assert.equal((await get({ saved: '1' }, 'you')).length, 0);

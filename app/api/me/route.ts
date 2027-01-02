@@ -1,11 +1,14 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import { after, type NextRequest, NextResponse } from 'next/server';
 import { unlinkAll } from '@/lib/connect';
 import { q } from '@/lib/db';
-import { change, COOKIE, identify, profile, save, SESSION, topicIds } from '@/lib/visitor';
+import { change, COOKIE, identify, member, profile, save, SESSION, topicIds } from '@/lib/visitor';
+import { emptyOnes, fill } from '@/lib/run';
 import { busy } from '@/lib/limit';
 
+export const maxDuration = 300;
+
 export async function POST(req: NextRequest) {
-  const no = await busy(req, 'me', 300); if (no) return no;
+  const no = await busy(req, 'me', 300) ?? await member(req); if (no) return no;
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   const { id, remember } = await identify(req);
@@ -13,6 +16,7 @@ export async function POST(req: NextRequest) {
   const problem = change(p, b, await topicIds(id));
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   await save(id, p);
+  if (Array.isArray(b.topics)) { const empty = await emptyOnes(p.topics); if (empty.length) after(() => fill(empty)); }
   return remember(NextResponse.json({ ok: true }));
 }
 

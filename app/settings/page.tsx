@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function Settings({ searchParams }: { searchParams: Promise<{ note?: string }> }) {
   const { visitor, user, profile, status } = await me(), taken = (await searchParams).note === 'taken';
   const ways = user ? await q<{ provider: string; label: string }>('select provider, label from identities where user_id=$1 order by created_at', [user.id]) : [];
-  const topics = await q<{ id: number; name: string; color: string }>('select id, name, color from topics where owner is null order by id');
+  const topics = await q<{ id: number; name: string; color: string }>('select id, name, color from topics where owner is null order by lower(name)');
   return (
     <Shell at="/settings" name={APP_NAME} tagline={TAGLINE}>
       <main className="page">

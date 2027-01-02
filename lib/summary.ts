@@ -68,7 +68,7 @@ export async function summarise(bodies: Map<number, string>, only?: number[]): P
   const queue = await q<{ id: number; title: string; url: string; format: string; platform: string }>(
     `select id, title, url, format, platform from items where (case when $1::text is null then status in ('published', 'private', 'mail') else status in ('published', 'found', 'rejected') and id in (select value::int from jsonb_array_elements_text($1::text::jsonb)) end) and summary_by is null and format in ('article','video','podcast') and platform in ('web','youtube','email')
      order by (status = 'private'), published_at desc limit ${PER_RUN}`, [only ? JSON.stringify(only) : null]);
-  const stopAt = Date.now() + 150_000;
+  const stopAt = Date.now() + 110_000;
   let done = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let i = queue.shift(); i && Date.now() < stopAt; i = queue.shift()) {

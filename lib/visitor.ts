@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
 import { q } from './db';
-import { GOALS, option, type Answers } from './persona';
+import { signInReady } from './ways';
+import { answer, GOALS, type Answers } from './persona';
 
 export const COOKIE = 'sift_visitor';
 export const valid = (v?: string) => (v && /^[\da-f-]{36}$/.test(v) ? v : '');
@@ -34,6 +35,11 @@ export async function who(jar: Jar): Promise<{ id: string; user: User | null }> 
   if (anon && (await q('select 1 from users where id=$1', [anon])).length) return { id: '', user: null };
   return { id: anon, user: null };
 }
+/** Nirin is for people who have signed up. Gives the refusal for everyone else, or null. Without any way to sign in, such as on a developer's computer, it stays open. */
+export async function member(req: NextRequest): Promise<NextResponse | null> {
+  if (!signInReady()) return null;
+  return (await who(req.cookies)).user?.joined ? null : Response.json({ error: 'Sign up or sign in first' }, { status: 401 }) as NextResponse;
+}
 /** The shared topics and the ones this person added. */
 export const topicIds = async (visitor: string) => (await q<{ id: number }>('select id from topics where owner is null or owner=$1 order by id', [visitor || null])).map((t) => t.id);
 
@@ -52,8 +58,11 @@ export function change(p: Profile, b: any, topicIds: number[]): string | null {
   }
   if (b.question !== undefined) {
     if (b.answer === null) delete p.answers[String(b.question)];
-    else if (typeof b.question === 'string' && typeof b.answer === 'string' && option(b.question, b.answer)) p.answers[b.question] = b.answer;
-    else return 'Unknown answer';
+    else {
+      const a = typeof b.question === 'string' ? answer(b.question, b.answer) : null;
+      if (!a) return 'Unknown answer';
+      p.answers[b.question] = a;
+    }
   }
   if (b.goal !== undefined) {
     if (!GOALS.some((g) => g.id === b.goal)) return 'Unknown goal';

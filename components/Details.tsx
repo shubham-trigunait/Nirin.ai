@@ -47,7 +47,7 @@ export function Details({ now, joined }: { now: Now; joined: boolean }) {
           <p className="tiny">I keep only your city, to show more about where you live.</p>
         </div>}
         {note && <p className="note bad" role="alert">{note}</p>}
-        <button className="solid" disabled={busy}>{busy ? 'Saving' : joined ? 'Save changes' : 'Finish'}</button>
+        <button className="solid" disabled={busy}>{busy ? 'Saving' : joined ? 'Save changes' : 'Next'}</button>
         {young && <button type="button" className="link" onClick={remove}>Delete this account and its data</button>}
         {joined ? <Link className="link" href="/settings#account">Cancel</Link> : <p className="tiny">Your date of birth only confirms your age. You can add your city later in Settings. <Link href="/about#privacy">How we use your data</Link></p>}
       </form>

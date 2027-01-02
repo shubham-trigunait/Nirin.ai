@@ -28,7 +28,8 @@ export const TAG_WORDS: Partial<Record<Tag, string>> = {
 /** Weight keys are a Tag, or "f:<format>" for a preferred type of content. */
 export type Weights = Partial<Record<Tag | 'f:short' | 'f:video' | 'f:article' | 'f:podcast', number>>;
 export type Option = { id: string; label: string; w: Weights };
-export type Question = { id: string; ask: string; options: Option[] };
+/** 'one' marks questions where several answers would contradict each other. */
+export type Question = { id: string; ask: string; options: Option[]; one?: boolean };
 const o = (id: string, label: string, w: Weights = {}): Option => ({ id, label, w });
 
 export const QUESTIONS: Question[] = [
@@ -50,11 +51,11 @@ export const QUESTIONS: Question[] = [
   { id: 'skill', ask: 'Which skill would help you most right now?', options: [
     o('communication', 'Communicating clearly', { communication: 12 }), o('strategy', 'Thinking strategically', { strategy: 12 }), o('data', 'Working with data', { data: 12 }),
     o('ai', 'Using AI tools', { ai: 12 }), o('leadership', 'Leading people', { leadership: 12 }), o('time', 'Managing my time', { productivity: 12 })] },
-  { id: 'experience', ask: 'How long have you been working?', options: [
+  { id: 'experience', one: true, ask: 'How long have you been working?', options: [
     o('0', 'Not started yet', { basics: 8, interviews: 5 }), o('3', 'Up to 3 years', { basics: 5, communication: 3 }), o('8', '4 to 8 years', { leadership: 4 }), o('15', '9 to 15 years', { leadership: 6, strategy: 4 }), o('more', 'More than 15 years', { strategy: 7, advanced: 4 })] },
-  { id: 'depth', ask: 'How deep should your feed go?', options: [
+  { id: 'depth', one: true, ask: 'How deep should your feed go?', options: [
     o('basics', 'Keep it simple', { basics: 10 }), o('practical', 'Practical, things I can use'), o('deep', 'Go deep', { advanced: 10 })] },
-  { id: 'aiuse', ask: 'How much do you use AI at work?', options: [
+  { id: 'aiuse', one: true, ask: 'How much do you use AI at work?', options: [
     o('never', 'Not yet', { ai: 5, basics: 5 }), o('some', 'Now and then', { ai: 7 }), o('daily', 'Every day', { ai: 9, advanced: 3 }), o('build', 'I build with it', { ai: 10, engineering: 6 }), o('no', 'I would rather see less of it', { ai: -25 })] },
   { id: 'change', ask: 'What do you think will change your industry most?', options: [
     o('ai', 'AI and automation', { ai: 7, operations: 3 }), o('rules', 'New rules and regulation', { government: 8 }), o('customers', 'What customers expect', { sales: 6, product: 4 }), o('costs', 'Costs and supply', { shipping: 4, finance: 5 }), o('startups', 'New competitors', { startups: 8 })] },
@@ -87,15 +88,26 @@ const AIMS: Record<string, string[]> = {
   student: ['Get an internship in the industry you picked', 'Build one project you can show in interviews', 'Learn one tool well enough to teach it'],
 };
 
+/** By question. Several choices are kept as their IDs with commas between. */
 export type Answers = Record<string, string>;
+export const picks = (a: Answers, q: string): string[] => (a[q] ? a[q].split(',') : []);
+/** Checks what was chosen and puts it in the order of the options. Null when any of it is unknown. */
+export function answer(q: string, chosen: unknown): string | null {
+  const question = QUESTIONS.find((x) => x.id === q), list = [...new Set(Array.isArray(chosen) ? chosen : [chosen])];
+  if (!question || !list.length || (question.one && list.length > 1) || !list.every((c) => question.options.some((o) => o.id === c))) return null;
+  return question.options.filter((o) => list.includes(o.id)).map((o) => o.id).join(',');
+}
 export const option = (q: string, a: string) => QUESTIONS.find((x) => x.id === q)?.options.find((x) => x.id === a);
 export const unanswered = (a: Answers) => QUESTIONS.filter((x) => !a[x.id]);
-export const aims = (a: Answers) => AIMS[a.role] ?? null;
+export function aims(a: Answers): string[] | null {
+  const all = picks(a, 'role').flatMap((r, _, roles) => (AIMS[r] ?? []).slice(0, roles.length > 1 ? 2 : 3));
+  return all.length ? [...new Set(all)].slice(0, 5) : null;
+}
 
 export function weights(answers: Answers, goals: string[]): Record<string, number> {
   const out: Record<string, number> = {};
   const add = (w: Weights) => { for (const [k, v] of Object.entries(w)) out[k] = Math.max(-30, Math.min(24, (out[k] ?? 0) + v)); };
-  for (const [k, v] of Object.entries(answers)) add(option(k, v)?.w ?? {});
+  for (const k of Object.keys(answers)) for (const v of picks(answers, k)) add(option(k, v)?.w ?? {});
   for (const g of goals) add(Object.fromEntries((GOALS.find((x) => x.id === g)?.tags ?? []).map((t) => [t, 7])));
   return out;
 }
@@ -113,12 +125,13 @@ export type Query = { text: string; length: 'short' | 'medium'; topicId?: number
 
 /** What to look for on YouTube for one person: their answers first, then the topics they chose, a different one each day. */
 export function searches(a: Answers, topics: { id: number; name: string }[], day: number): Query[] {
-  const wants = ['skill', 'goal', 'role'].map((k) => WANT[`${k}:${a[k]}`]).filter(Boolean), field = INDUSTRY[a.industry];
+  const wants = [...new Set(['skill', 'goal', 'role'].flatMap((k) => picks(a, k).map((v) => WANT[`${k}:${v}`])).filter(Boolean))];
+  const fields = picks(a, 'industry').map((v) => INDUSTRY[v]).filter(Boolean), field = fields[day % (fields.length || 1)], style = picks(a, 'style');
   const out: Query[] = [];
-  if (wants[0]) out.push({ text: wants[0], length: 'short' });
+  if (wants[0]) out.push({ text: wants[(day + 1) % wants.length], length: 'short' });
   if (wants[day % (wants.length || 1)] && field) out.push({ text: `${wants[day % wants.length]} in ${field}`, length: 'medium' });
   if (field) out.push({ text: `${field} explained`, length: 'short' }, { text: `future of ${field}`, length: 'medium' });
   for (let i = 0; out.length < 5 && i < Math.min(topics.length, 4); i++) { const t = topics[(day + i) % topics.length]; out.push({ text: `${t.name} explained`, length: i % 2 ? 'medium' : 'short', topicId: t.id }); }
-  const only = a.style === 'short' ? 'short' : a.style === 'long' ? 'medium' : null;
+  const only = style.includes('mix') || (style.includes('short') && style.includes('long')) ? null : style.includes('short') ? 'short' : style.includes('long') ? 'medium' : null;
   return out.slice(0, 5).map((q) => ({ ...q, length: only ?? q.length }));
 }

@@ -1,13 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { google } from './connect';
 import { q } from './db';
-import { emailReady } from './mailer';
 import { MOST_OWN } from './own';
 import { hash, profile, save, type User } from './visitor';
 
-export const googleReady = () => !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
-export const phoneReady = () => !!process.env.TWILIO_ACCOUNT_SID && !!process.env.TWILIO_AUTH_TOKEN && !!process.env.TWILIO_VERIFY_SID;
-export const signInReady = () => googleReady() || emailReady() || phoneReady();
+export { googleReady, phoneReady, signInReady } from './ways';
 
 export type Identity = { provider: 'google' | 'email' | 'phone'; subject: string; label: string; name: string; email?: string; gender?: string; born?: string };
 

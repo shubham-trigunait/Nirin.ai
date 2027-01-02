@@ -21,7 +21,9 @@ test('upgrades a database from the first version without losing anything', { ski
   assert.equal(a.title, 'Kept container port news');
   assert.equal((await getFeed({ visitor: 'v', profile, tags: ['shipping'] })).length, 1, 'older items get tags'); assert.ok(a.saved); assert.equal(a.bullets.length, 2); assert.equal(a.summarised, false);
   const { q } = await import('../lib/db');
-  assert.deepEqual((await q('select color from topics order by id')).map((t) => t.color), ['#F5D9A6', '#123456'], 'old palette is swapped, custom colours are kept');
+  assert.deepEqual((await q('select color from topics order by id limit 2')).map((t) => t.color), ['#F5D9A6', '#123456'], 'old palette is swapped, custom colours are kept');
+  assert.ok((await q(`select 1 from topics where name in ('Consulting', 'Marketing', 'Venture capital', 'Finance', 'Sports management', 'Technology')`)).length === 6, 'later topics are added');
+  assert.equal((await q(`select 1 from topics t where id > 2 and not exists (select 1 from sources s where s.topic_id=t.id)`)).length, 0, 'each with somewhere to look');
 });
 
 /** The version before accounts: one YouTube connection per person, keyed by platform. */
@@ -37,4 +39,15 @@ test('an existing YouTube connection survives the change to several accounts', {
       console.log(JSON.stringify([a.length, a[0].name, a[0].id.length, a[0].id !== b[0].id])); process.exit(0);
     })();`], { encoding: 'utf8', env: { ...process.env, PGLITE_DIR: dir } });
   assert.deepEqual(JSON.parse(out.trim().split('\n').at(-1)!), [1, 'Mine', 36, true]);
+});
+
+/** Topics added in a later version reach databases that already had some. */
+test('more topics arrive once, and people keep the ones they had', { skip: !!process.env.DATABASE_URL }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nirin-wide-'));
+  const run = (code: string) => execFileSync('npx', ['tsx', '-e', `(async () => { const { q } = await import('./lib/db.ts'); ${code} process.exit(0); })();`], { encoding: 'utf8', env: { ...process.env, PGLITE_DIR: dir } }).trim().split('\n').at(-1)!;
+  run(`await q("delete from tally where name='wider_topics'"); await q("delete from topics where id > 2"); await q("insert into profiles (visitor) values ('v')"); await q("update topics set name='AI and technology' where id=2");`);
+  const first = JSON.parse(run(`console.log(JSON.stringify([(await q("select topics from profiles"))[0].topics, (await q("select name from topics where id=2"))[0].name, (await q("select 1 from topics")).length]));`));
+  assert.deepEqual(first, ['[1, 2]', 'AI', 24]);
+  run(`await q("delete from topics where name='Science'");`);
+  assert.equal(run(`console.log((await q("select 1 from topics where name='Science'")).length);`), '0', 'a topic the owner removed stays removed');
 });

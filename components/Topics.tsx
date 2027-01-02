@@ -23,18 +23,18 @@ export function Picker({ all, mine, setMine, on, onFlip, most, canAdd }: Pick) {
     setNote(`Added. I am finding the best on ${r.topic.name} now.`);
   });
   const remove = (t: Own) => run(async () => { await send('/api/topics', { id: t.id }, 'DELETE'); setMine(mine.filter((m) => m.id !== t.id)); onFlip(on.filter((x) => x !== t.id)); setAsking(null); });
-  const pill = (t: T) => <button key={t.id} type="button" aria-pressed={on.includes(t.id)} onClick={() => flip(t.id)} style={{ '--c': t.color } as React.CSSProperties}>{on.includes(t.id) && <Icon name="check" />}<span>{t.name}</span></button>;
+  const pill = (t: T) => <button key={t.id} type="button" aria-pressed={on.includes(t.id)} onClick={() => flip(t.id)} style={{ '--c': t.color } as React.CSSProperties}><span>{t.name}</span></button>;
   return (
     <>
       <div className="topics">
-        {all.map(pill)}
-        {mine.map((t) => <span key={t.id} className="mine" style={{ '--c': t.color } as React.CSSProperties}>{pill(t)}<button type="button" className="x" onClick={() => setAsking({ kind: 'remove', topic: t })} aria-label={`Remove ${t.name}`}><Icon name="close" /></button></span>)}
         {canAdd && !open && mine.length < most && <button type="button" className="add" onClick={() => { setOpen(true); setNote(''); }}><Icon name="plus" /><span>Add your own</span></button>}
+        {mine.map((t) => <span key={t.id} className="mine" style={{ '--c': t.color } as React.CSSProperties}>{pill(t)}<button type="button" className="x" onClick={() => setAsking({ kind: 'remove', topic: t })} aria-label={`Remove ${t.name}`}><Icon name="close" /></button></span>)}
+        {all.map(pill)}
       </div>
       {open && !asking && (
         <form className="addtopic" onSubmit={(e) => { e.preventDefault(); add(typed); }}>
           <label htmlFor="own-topic">Your topic</label>
-          <div><input id="own-topic" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Personal finance" maxLength={40} required autoFocus autoComplete="off" enterKeyHint="done" disabled={busy} /><button className="solid" disabled={busy || typed.trim().length < 2}>{busy ? 'Checking' : 'Add'}</button></div>
+          <div><input id="own-topic" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Photography" maxLength={40} required autoFocus autoComplete="off" enterKeyHint="done" disabled={busy} /><button className="solid" disabled={busy || typed.trim().length < 2}>{busy ? 'Checking' : 'Add'}</button></div>
           <p className="tiny">Only you see topics that you add. You can have {most}.</p>
         </form>)}
       {asking?.kind === 'same' && (

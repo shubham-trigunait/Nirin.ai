@@ -11,7 +11,7 @@ import { canonical } from './text';
 import { SOURCE_KINDS, type Candidate, type Source, type Topic } from './types';
 
 const THIN = 5; // a topic with fewer items than this is named in the daily report
-const MAX_NEW = Number(process.env.MAX_NEW_PER_RUN || 150);
+const MAX_NEW = Number(process.env.MAX_NEW_PER_RUN || 240);
 
 function gather(s: Source): Promise<Candidate[]> {
   switch (s.kind) {
@@ -70,6 +70,29 @@ async function rejudge(topics: Topic[], taste: { liked: string[]; disliked: stri
     await q('update items set topic_id=coalesce($2::int, topic_id), score=$3, reason=$4, tags=$5, judged_by=$6, status=$7 where id=$1', [i.id, v.topicId, v.score, v.reason, v.tags || ' none ', 'ai', keep ? 'published' : 'rejected']);
   }
   return dropped;
+}
+
+/** Marks the chosen shared topics that have next to nothing in them yet, so that they can be filled at once instead of tomorrow. */
+export async function emptyOnes(ids: number[]): Promise<number[]> {
+  return (await q<{ id: number }>(`update topics t set state='finding', checked_at=now() where owner is null and id in (select value::int from jsonb_array_elements_text($1::text::jsonb))
+    and (checked_at is null or checked_at < now() - interval '12 hours') and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} returning id`, [JSON.stringify(ids)])).map((t) => t.id);
+}
+export async function fill(ids: number[]): Promise<void> {
+  const queue = [...ids], stop = Date.now() + 220_000, topics = await q<Topic>('select * from topics where owner is null order by id');
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let id = queue.shift(); id; id = queue.shift()) {
+      try {
+        if (Date.now() > stop) continue;
+        const sources = (await q<Source>('select * from sources where enabled and topic_id=$1', [id])).filter((s) => { const k = SOURCE_KINDS[s.kind]?.needs; return !k || !!process.env[k]; });
+        const lots = await Promise.all(sources.map((s) => gather(s).then(async (l) => { await q('update sources set last_run=now(), last_status=$2 where id=$1', [s.id, `Found ${l.length}`]); return l.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)); },
+          async (e) => { await q('update sources set last_status=$2 where id=$1', [s.id, `Failed. ${(e as Error).message.slice(0, 220)}`]); return [] as Candidate[]; })));
+        const list: Candidate[] = [];
+        for (let i = 0; i < 8; i++) for (const l of lots) if (l[i]) list.push({ ...l[i], sourceTopicId: id });
+        const { bodies, urls } = await admit(list, topics, { liked: [], disliked: [] }, 24);
+        await summarise(bodies, (await q<{ id: number }>(`select id from items where status='published' and url in (select jsonb_array_elements_text($1::text::jsonb)) order by score desc limit 12`, [JSON.stringify(urls)])).map((i) => i.id));
+      } catch (e) { console.error('fill', (e as Error).message); } finally { await q(`update topics set state='ready' where id=$1`, [id]); }
+    }
+  }));
 }
 
 export async function collect(): Promise<string> {
@@ -133,7 +156,7 @@ export async function collect(): Promise<string> {
     await q(`delete from follows where via='import' and created_at < now() - interval '30 days'`); // YouTube's limit on keeping account data
     const thin = await q<{ name: string }>(`select t.name from topics t where owner is null and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} order by id`);
     summary = `Added ${added} of ${looked} new items.` + (summaries ? ` Summarised ${summaries}.` : '') + (dropped ? ` Removed ${dropped} weaker items.` : '') + (mine ? ` Updated ${mine} connected ${mine === 1 ? 'account' : 'accounts'}.` : '') + (failed ? ` ${failed} sources failed.` : '') +
-      (skipped ? ` ${skipped} sources are waiting for a key.` : '') + (problem ? ` AI tagging had a problem, so keywords were used: ${problem.slice(0, 160)}` : '') + (thin.length ? ` Running low: ${thin.map((t) => t.name).join(', ')}.` : '');
+      (skipped ? ` ${skipped} sources are waiting for a key.` : '') + (problem ? ` AI tagging had a problem, so keywords were used: ${problem.slice(0, 160)}` : '') + (thin.length ? ` Running low: ${thin.slice(0, 4).map((t) => t.name).join(', ')}${thin.length > 4 ? ` and ${thin.length - 4} more` : ''}.` : '');
     return summary;
   } finally {
     await q('update runs set finished_at=now(), summary=$2 where id=$1', [run.id, summary]);
