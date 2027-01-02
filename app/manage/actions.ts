@@ -28,7 +28,7 @@ export async function addLink(f: FormData) {
   try {
     const c = await fromLink(str(f, 'url', 2000), str(f, 'title', 200), str(f, 'creator', 120));
     const chosen = num(f, 'topic');
-    const topics = await q<Topic>('select * from topics order by id');
+    const topics = await q<Topic>('select * from topics where owner is null order by id');
     const { verdicts: [v] } = await classify([{ ...c, sourceTopicId: chosen }], topics);
     const topicId = chosen ?? v.topicId;
     if (!topicId) throw new Error('No topic matched. Choose one and add it again');
@@ -53,20 +53,20 @@ export async function saveTopic(f: FormData) {
   await requireAdmin();
   const id = num(f, 'id'), v = [str(f, 'name', 60), str(f, 'description'), str(f, 'keywords')];
   if (!v[0]) say('Give the topic a name.', true);
-  const [clash] = await q('select id from topics where lower(name)=lower($1) and id is distinct from $2::int', [v[0], id]);
+  const [clash] = await q('select id from topics where owner is null and lower(name)=lower($1) and id is distinct from $2::int', [v[0], id]);
   if (clash) say('Another topic already has that name.', true);
-  if (id) await q('update topics set name=$1, description=$2, keywords=$3 where id=$4', [...v, id]);
+  if (id) await q('update topics set name=$1, description=$2, keywords=$3 where id=$4 and owner is null', [...v, id]);
   else {
-    const [{ n }] = await q('select count(*)::int as n from topics');
+    const [{ n }] = await q('select count(*)::int as n from topics where owner is null');
     await q('insert into topics (name, description, keywords, color) values ($1,$2,$3,$4)', [...v, COLORS[n % COLORS.length]]);
   }
   say(`Saved ${v[0]}.`);
 }
 export async function removeTopic(f: FormData) {
   await requireAdmin();
-  const [{ n }] = await q('select count(*)::int as n from topics');
+  const [{ n }] = await q('select count(*)::int as n from topics where owner is null');
   if (n < 2) say('Keep at least one topic.', true);
-  await q('delete from topics where id=$1', [num(f, 'id')]);
+  await q('delete from topics where id=$1 and owner is null', [num(f, 'id')]);
   say('Topic removed. Its items no longer appear in the feed.');
 }
 export async function hideItem(f: FormData) { await requireAdmin(); await q(`update items set status='hidden' where id=$1`, [num(f, 'id')]); say('Item hidden. It will not be collected again.'); }

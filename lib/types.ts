@@ -21,7 +21,7 @@ export const SOURCE_KINDS = {
 } as const;
 export type SourceKind = keyof typeof SOURCE_KINDS;
 
-export type Topic = { id: number; name: string; description: string; keywords: string; color: string };
+export type Topic = { id: number; name: string; description: string; keywords: string; color: string; owner?: string | null };
 export type Source = {
   id: number; kind: SourceKind; value: string; topic_id: number | null; enabled: boolean;
   last_run: Date | null; last_status: string | null;

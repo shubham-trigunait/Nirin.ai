@@ -42,7 +42,7 @@ export default async function Manage({ searchParams }: { searchParams: Promise<{
     );
   }
   const [topics, sources, items, [run]] = await Promise.all([
-    q<Topic>('select * from topics order by id'),
+    q<Topic>('select * from topics where owner is null order by id'),
     q<Source>('select * from sources order by topic_id nulls last, kind, id'),
     q<{ id: number; title: string; url: string; creator: string; platform: Platform; format: Format; score: number; topic: string }>(
       `select i.id, i.title, i.url, i.creator, i.platform, i.format, i.score, t.name as topic from items i join topics t on t.id=i.topic_id where status='published' order by i.created_at desc, i.id desc limit 40`),

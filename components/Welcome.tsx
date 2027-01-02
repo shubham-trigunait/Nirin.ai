@@ -5,7 +5,7 @@ import { emailReady } from '@/lib/mailer';
 import { Avatar } from './Icons';
 import { SignIn } from './SignIn';
 
-export function Welcome({ note, back }: { note?: string; back?: boolean }) {
+export function Welcome({ note }: { note?: string }) {
   return (
     <div className="app"><main className="start">
       <Avatar size={120} />
@@ -13,7 +13,7 @@ export function Welcome({ note, back }: { note?: string; back?: boolean }) {
       <p>{TAGLINE}</p>
       {note && <p className="notice" role="status">{note}</p>}
       <SignIn google={googleReady()} email={emailReady()} phone={phoneReady()} />
-      <Link className="link" href={back ? '/' : '/?start=1'}>{back ? 'Not now' : 'Continue without an account'}</Link>
+      <Link className="link" href="/">Not now</Link>
       <p className="tiny">Signing in keeps your feed, Library and goals the same on every device. <Link href="/about#privacy">How we use your data</Link></p>
     </main></div>
   );

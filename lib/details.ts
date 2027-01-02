@@ -13,9 +13,10 @@ const real = (s: string) => /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(+new Da
 export function check(b: any): { ok: Details } | { error: string; young?: true } {
   const name = String(b?.name ?? '').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!name) return { error: 'Enter your name' };
-  if (!Object.hasOwn(GENDERS, String(b?.gender))) return { error: 'Choose a gender, or Prefer not to say' };
+  const gender = String(b?.gender ?? ''); // optional, and asked for only in Settings
+  if (gender && !Object.hasOwn(GENDERS, gender)) return { error: 'Choose a gender, or Prefer not to say' };
   const born = String(b?.born ?? '');
   if (!real(born) || age(born) < 0 || age(born) > 120) return { error: 'Enter your date of birth' };
   if (age(born) < MIN_AGE) return { error: `Accounts are for people aged ${MIN_AGE} and over`, young: true };
-  return { ok: { name, gender: String(b.gender), born } };
+  return { ok: { name, gender, born } };
 }

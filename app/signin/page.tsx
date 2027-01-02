@@ -12,5 +12,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const note = (await searchParams).note ?? '', { user } = await me();
   if (user) redirect(note === 'taken' ? '/settings?note=taken#account' : '/settings#account');
   if (!signInReady()) redirect('/');
-  return <Welcome back note={NOTES[note]} />;
+  return <Welcome note={NOTES[note]} />;
 }

@@ -88,7 +88,7 @@ function Reading({ item, src, active, near, plain }: { item: FeedItem; src: stri
       ) : item.thumb && near && !broken && <img className="pic" src={item.thumb} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}
       <h2>{item.title}</h2>
       {item.bullets.length > 0 && <ul>{item.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
-      {!item.summarised && item.bullets.length > 0 && <p className="tiny">From the introduction. Full summary not ready yet.</p>}
+      {!item.summarised && item.bullets.length > 0 && <p className="tiny">{item.excerpt ? 'From the introduction. ' : ''}Full summary not ready yet.</p>}
       {item.format === 'podcast' && item.embed_id && active && <audio controls preload="none" src={item.embed_id} />}
     </div>
   );

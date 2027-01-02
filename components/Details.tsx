@@ -34,22 +34,22 @@ export function Details({ now, joined }: { now: Now; joined: boolean }) {
 
   return (
     <>
-      <h1>{joined ? 'Your details' : 'A little about you'}</h1>
+      <h1>{joined ? 'Your details' : 'Nice to meet you'}</h1>
       <form className="details" onSubmit={submit}>
         <label>Name<input name="name" defaultValue={now.name} autoComplete="name" maxLength={80} required /></label>
-        <label>Gender<select name="gender" defaultValue={now.gender} required><option value="" disabled>Choose</option>{Object.entries(GENDERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        {joined && <label>Gender<select name="gender" defaultValue={now.gender}><option value="">Not set</option>{Object.entries(GENDERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
         <label>Date of birth<input name="born" type="date" defaultValue={now.born} autoComplete="bday" min="1907-01-01" required /></label>
-        <div className="place">
+        {joined && <div className="place">
           <strong>Location <small>optional</small></strong>
           {place ? <p><span>{place}</span><button type="button" className="link" onClick={forget}>Remove</button></p>
             : <button type="button" className="pill" onClick={find} disabled={finding}>{finding ? 'Finding your city' : 'Use my location'}</button>}
           {placeNote && <p className="note bad" role="alert">{placeNote}</p>}
           <p className="tiny">I keep only your city, to show more about where you live.</p>
-        </div>
+        </div>}
         {note && <p className="note bad" role="alert">{note}</p>}
-        <button className="solid" disabled={busy}>{busy ? 'Saving' : joined ? 'Save changes' : 'Continue'}</button>
+        <button className="solid" disabled={busy}>{busy ? 'Saving' : joined ? 'Save changes' : 'Finish'}</button>
         {young && <button type="button" className="link" onClick={remove}>Delete this account and its data</button>}
-        {joined ? <Link className="link" href="/settings#account">Cancel</Link> : <p className="tiny">Gender and date of birth never change your feed. <Link href="/about#privacy">How we use your data</Link></p>}
+        {joined ? <Link className="link" href="/settings#account">Cancel</Link> : <p className="tiny">Your date of birth only confirms your age. You can add your city later in Settings. <Link href="/about#privacy">How we use your data</Link></p>}
       </form>
     </>
   );

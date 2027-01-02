@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { google } from './connect';
 import { q } from './db';
 import { emailReady } from './mailer';
-import { hash, type User } from './visitor';
+import { MOST_OWN } from './own';
+import { hash, profile, save, type User } from './visitor';
 
 export const googleReady = () => !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
 export const phoneReady = () => !!process.env.TWILIO_ACCOUNT_SID && !!process.env.TWILIO_AUTH_TOKEN && !!process.env.TWILIO_VERIFY_SID;
@@ -36,6 +37,15 @@ export async function googleSignIn(code: string, redirect: string, nonce: string
     ...(MORE.some((s) => String(t.scope ?? '').includes(s)) ? await more(t.access_token) : {}) };
 }
 
+/** Topics added before signing in come along, up to the limit. */
+async function mergeTopics(from: string, to: string) {
+  const free = MOST_OWN - (await q('select 1 from topics where owner=$1', [to])).length;
+  const moved = (await q<{ id: number }>(`update topics t set owner=$2 where id in (select id from topics x where owner=$1 and not exists (select 1 from topics y where y.owner=$2 and lower(y.name)=lower(x.name)) order by id limit ${Math.max(0, free)}) returning id`, [from, to])).map((t) => t.id);
+  await q('delete from topics where owner=$1', [from]);
+  const me = await profile(to);
+  if (moved.length && me.started && me.topics.length) await save(to, { ...me, topics: [...new Set([...me.topics, ...moved])] });
+}
+
 /** Moves what this browser collected before signing in to the account, without overwriting what the account has. */
 async function merge(from: string, to: string) {
   if (!from || from === to) return;
@@ -47,6 +57,7 @@ async function merge(from: string, to: string) {
   await q(`insert into follows (visitor, platform, handle, label, url, via, last_run, created_at, source) select $2, platform, handle, label, url, via, last_run, created_at, source from follows where visitor=$1 on conflict do nothing`, [from, to]);
   await q(`insert into views (visitor, item_id, at) select $2, item_id, at from views where visitor=$1 on conflict do nothing`, [from, to]);
   await q(`insert into picks (visitor, item_id, created_at, source) select $2, item_id, created_at, source from picks where visitor=$1 on conflict do nothing`, [from, to]);
+  await mergeTopics(from, to);
   for (const t of ['profiles', 'connections', 'reactions', 'follows', 'views', 'picks', 'share_keys']) await q(`delete from ${t} where visitor=$1`, [from]);
 }
 

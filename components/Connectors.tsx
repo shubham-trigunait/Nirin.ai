@@ -17,7 +17,7 @@ export function Connectors({ rows, follows, linked, most }: { rows: Row[]; follo
   useEffect(() => { if (!busy) return; const t = setInterval(() => router.refresh(), 5000); return () => clearInterval(t); }, [busy, router]);
   const status = (r: Row, mine: Linked[]) => {
     if (mine.length) return mine.some((c) => c.state === 'updating') ? `Finding ${r.thing}s` : mine.some((c) => c.state === 'lapsed') ? 'Needs reconnecting' : mine.some((c) => c.state === 'problem') ? 'Last update did not finish' : mine.length > 1 ? `${mine.length} accounts` : 'Connected';
-    if (r.account) return !r.ready ? 'Coming soon' : r.id === 'email' ? 'Newsletters you subscribe to' : 'Channels you follow';
+    if (r.account) return !r.ready ? (r.on ? 'Add channels' : 'Coming soon') : r.id === 'email' ? 'Newsletters you subscribe to' : 'Channels you follow';
     const n = follows.filter((f) => f.platform === r.id).length;
     return !r.on ? 'Coming soon' : r.id === 'linkedin' ? 'Save posts by link' : n ? `${n} added` : 'Add creators';
   };
@@ -25,7 +25,7 @@ export function Connectors({ rows, follows, linked, most }: { rows: Row[]; follo
   return (
     <>
       <ul className="conn">{rows.map((r) => {
-        const mine = linked.filter((c) => c.platform === r.id), link = r.account && r.ready && !mine.length, dead = r.account ? !r.ready && !mine.length : !r.on;
+        const mine = linked.filter((c) => c.platform === r.id), link = r.account && r.ready && !mine.length, dead = r.account ? !r.ready && !mine.length && !r.on : !r.on;
         return (
           <li key={r.id} data-dead={dead || undefined}>
             <button className="connrow" disabled={dead} onClick={() => setOpen(r.id)} aria-haspopup="dialog">

@@ -48,7 +48,9 @@ Redeploy after changing any variable. Vercel's free plan is for personal, non-co
 
 ## Run it
 
-Everything is on `/manage`: topics and their descriptions, sources, adding links, hiding items. The daily job runs at 00:17 UTC (`vercel.json`).
+Everything is on `/manage`: topics and their descriptions, sources, adding links, hiding items. The daily job runs at 00:17 UTC (`vercel.json`), and topics people added themselves are updated an hour later.
+
+**Who can connect YouTube and Gmail:** until Google approves the app, only its test users can. Nirin offers the buttons to anyone already connected, to `CONTACT_EMAIL`, and to addresses in `CONNECT_TESTERS` (separated by commas). Set `CONNECT_OPEN=on` after approval. `MAX_NEW_TOPICS` (40) and `MAX_TOPIC_UPDATES` (40) cap the daily cost of personal topics.
 
 ## On your own computer
 

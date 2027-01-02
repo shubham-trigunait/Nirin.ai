@@ -128,6 +128,31 @@ do $$ declare r text; begin
 end $$;
 `;
 
+/**
+ * Sixth upgrade: topics people add for themselves. A topic with an owner, its sources and what was found for it are only ever used for that person.
+ * 'finds' remembers every address judged for such a topic. Ones that were not good enough have no item.
+ */
+const UPGRADE_6 = `
+select pg_advisory_xact_lock(7346);
+alter table topics add column if not exists owner text;
+alter table topics add column if not exists state text not null default 'ready';
+alter table topics add column if not exists checked_at timestamptz;
+alter table topics add column if not exists created_at timestamptz not null default now();
+alter table topics drop constraint if exists topics_name_key;
+create unique index if not exists topics_name on topics (coalesce(owner, ''), lower(name));
+create table if not exists topic_sources (
+  topic_id int not null references topics(id) on delete cascade, kind text not null, value text not null, last_status text,
+  primary key (topic_id, kind, value));
+create table if not exists finds (
+  topic_id int not null references topics(id) on delete cascade, url text not null, item_id int references items(id) on delete set null,
+  score int not null default 0, reason text not null default '', created_at timestamptz not null default now(), primary key (topic_id, url));
+create index if not exists finds_item on finds (item_id) where item_id is not null;
+alter table topic_sources enable row level security;
+alter table finds enable row level security;
+insert into sources (kind, value, topic_id) select 'feed', v, t.id from topics t, unnest(array['https://inc42.com/feed/', 'https://www.notboring.co/feed', 'https://fs.blog/feed/', 'https://www.ycombinator.com/blog/rss/']) v
+  where t.owner is null and t.name = 'Business and startups' on conflict do nothing;
+`;
+
 async function connect(): Promise<Runner> {
   if (process.env.DATABASE_URL) {
     const postgres = (await import('postgres')).default;
@@ -162,16 +187,18 @@ async function init(): Promise<Runner> {
   if (!several) await db.exec(UPGRADE_4);
   const [{ open }] = await db.query(`select exists (select 1 from pg_roles where rolname in ('anon', 'authenticated') and has_table_privilege(oid, 'public.users', 'TRUNCATE')) as open`);
   if (open) await db.exec(UPGRADE_5);
+  const [{ own }] = await db.query(`select to_regclass('public.finds') is not null as own`);
+  if (!own) await db.exec(UPGRADE_6 + UPGRADE_5);
   // Items from before tags existed get them from their words, so that answers and Ideas work for them too.
   for (const i of await db.query(`select id, title, excerpt from items where tags = '' limit 500`)) {
     await db.query('update items set tags=$2 where id=$1', [i.id, tagByWords(`${i.title} ${i.excerpt}`) || ' none ']);
   }
-  const [{ n }] = await db.query('select count(*)::int as n from topics');
+  const [{ n }] = await db.query('select count(*)::int as n from topics where owner is null');
   if (n === 0) {
     for (const [i, t] of DEFAULT_TOPICS.entries()) {
       const [row] = await db.query(
         `insert into topics (name, description, keywords, color) values ($1,$2,$3,$4)
-         on conflict (name) do update set name = excluded.name returning id`,
+         on conflict (coalesce(owner, ''), lower(name)) do update set name = excluded.name returning id`,
         [t.name, t.description, t.keywords, COLORS[i % COLORS.length]]);
       for (const [kind, value] of t.sources) {
         await db.query('insert into sources (kind, value, topic_id) values ($1,$2,$3) on conflict do nothing', [kind, value, row.id]);

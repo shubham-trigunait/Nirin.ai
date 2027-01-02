@@ -28,7 +28,8 @@ export const DEFAULT_TOPICS: { name: string; description: string; keywords: stri
     name: 'Business and startups',
     description: 'How companies are built and run: strategy, business models, go-to-market, real company breakdowns.',
     keywords: 'startup, founder, business model, strategy, revenue, pricing, growth, company, market',
-    sources: [['yt_shorts', 'business case study explained'], ['hn_search', 'startup']],
+    sources: [['yt_shorts', 'business case study explained'], ['hn_search', 'startup'],
+      ['feed', 'https://inc42.com/feed/'], ['feed', 'https://www.notboring.co/feed'], ['feed', 'https://fs.blog/feed/'], ['feed', 'https://www.ycombinator.com/blog/rss/']],
   },
   {
     name: 'Career growth',

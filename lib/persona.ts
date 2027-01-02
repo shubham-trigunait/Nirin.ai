@@ -39,7 +39,7 @@ export const QUESTIONS: Question[] = [
   { id: 'role', ask: 'What is your work mostly about?', options: [
     o('product', 'Building products', { product: 12, design: 3 }), o('engineering', 'Engineering or IT', { engineering: 12, software: 4 }), o('operations', 'Running operations', { operations: 12 }),
     o('sales', 'Sales or marketing', { sales: 12 }), o('data', 'Data and analysis', { data: 12 }), o('design', 'Design', { design: 12 }), o('people', 'Managing people', { leadership: 12 }), o('student', 'Studying', { basics: 8, interviews: 6 })] },
-  { id: 'goal', ask: 'What do you most want to achieve this year?', options: [
+  { id: 'goal', ask: 'What do you want most right now?', options: [
     o('promotion', 'Get promoted', { leadership: 9, communication: 7 }), o('switch', 'Change jobs or careers', { interviews: 12 }), o('ai', 'Get good at using AI', { ai: 12 }),
     o('business', 'Start something of my own', { startups: 12, strategy: 5 }), o('expert', 'Become an expert in my field', { advanced: 8, strategy: 5 }), o('lead', 'Lead a team well', { leadership: 12 })] },
   { id: 'workplace', ask: 'Where do you work right now?', options: [

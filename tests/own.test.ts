@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { NextRequest } from 'next/server';
+
+if (!process.env.DATABASE_URL) process.env.PGLITE_DIR = mkdtempSync(join(tmpdir(), 'nirin-own-'));
+process.env.ANTHROPIC_API_KEY = 'k';
+const uuid = (d: string) => `${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`;
+const A = uuid('a'), B = uuid('b'), C = uuid('c');
+const empty = { started: true, topics: [] as number[], answers: {}, goals: {} };
+
+/** What the AI says, by the kind of question it is asked. */
+let plan: any, score = 80, asked: string[] = [], judged = 0, down = false;
+globalThis.fetch = (async (input: any, init: any) => {
+  const u = String(input), say = (x: unknown) => new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(x) }] }));
+  if (u.startsWith('https://hn.algolia.com/')) return new Response(JSON.stringify({ hits: [] }));
+  if (!u.startsWith('https://api.anthropic.com/')) throw new Error(`unexpected ${u}`);
+  const b = JSON.parse(init.body), text = b.messages[0].content;
+  if (b.system.startsWith('Someone wants to add')) { asked.push(text); return say(plan); }
+  if (b.system.startsWith('You choose what appears')) {
+    if (down) return new Response('{"error":{"message":"busy"}}', { status: 529 });
+    const list = JSON.parse(text), topic = Number(/Topics:\n(\d+):/.exec(b.system)![1]); judged += list.length;
+    return say(list.map((c: any) => ({ i: c.i, topic, score: /bad/.test(c.title) ? 20 : score, safe: true, tags: ['finance'], reason: `about ${c.title}` })));
+  }
+  return say(['First point of the piece is here.', 'Second point of the piece is here.']);
+}) as any;
+const rss = (site: string, titles: string[]) => `<rss><channel><title>${site}</title><link>https://${site}</link>${titles.map((t, i) => `<item><title>${t}</title><link>https://${site}/${t.replace(/ /g, '-')}</link><description>${'Words about money. '.repeat(30)}</description><pubDate>${new Date(Date.now() - i * 3600_000).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`;
+let pages: Record<string, string> = {};
+const http = (async () => { const { net } = await import('../lib/net'); net.ask = (async (u: URL) => { const t = pages[u.toString()]; return t ? { status: 200, location: null, text: t } : { status: 404, location: null, text: '' }; }) as any; })();
+const yes = async () => true;
+const good = { ok: true, same: null, description: 'Managing money', keywords: ['budget', 'saving'], sites: ['https://one.test/feed', 'https://two.test/feed', 'https://three.test/feed', 'https://gone.test/feed'], news: '', tag: '' };
+
+test('a typed topic is cleaned, and the plan is checked field by field', async () => {
+  const { readPlan, topicName } = await import('../lib/own');
+  assert.equal(topicName('  Personal   finance '), 'Personal finance'); assert.equal(topicName('व्यक्तिगत वित्त'), 'व्यक्तिगत वित्त');
+  for (const bad of ['', 'a', '12345', 'https://x.test', 'me@x.test', 'x'.repeat(41), null, {}]) assert.equal(topicName(bad), bad && typeof bad === 'object' ? topicName('[object Object]') : '', String(bad));
+  const p = readPlan('Sure: {"ok":true,"same":99,"description":"a\\n<b>x","keywords":["a","b"],"sites":["javascript:alert(1)","https://ok.test/f","https://ok.test/f",7],"tag":"Personal Finance!"}', [{ id: 1 }]);
+  assert.deepEqual(p, { ok: true, same: null, description: 'a b x', keywords: 'a, b', sites: ['https://ok.test/f'], news: '', tag: 'personal-finance' });
+  assert.equal(readPlan('{"ok":"true"}', []).ok, false);
+});
+
+test('a topic someone adds fills up, and only they see it', async () => {
+  await http;
+  const { q } = await import('../lib/db'), { addTopic, grow, ownTopics } = await import('../lib/own'), { getFeed } = await import('../lib/feed'), { save, profile } = await import('../lib/visitor');
+  const [{ id: career }] = await q<{ id: number }>(`select id from topics where name='Career growth'`);
+  await save(A, { ...empty, topics: [career] }); await save(B, empty);
+  // One of the pages found is already in the shared feed, under another topic.
+  await q(`insert into items (platform,url,title,creator,format,topic_id,score,status,published_at) values ('web','https://two.test/Shared-story','Shared story','c','article',$1,60,'published',now())`, [career]);
+  pages = { 'https://one.test/feed': rss('one.test', ['Save more', 'bad idea']), 'https://two.test/feed': rss('two.test', ['Shared story', 'Tax basics']), 'https://three.test/feed': rss('three.test', ['Index funds']) };
+  plan = good;
+  const r = await addTopic(A, 'Personal finance', false, yes); assert.ok('topic' in r); const id = (r as any).topic.id;
+  assert.deepEqual((await profile(A)).topics, [career, id], 'added to what they chose'); assert.equal((await ownTopics(A))[0].state, 'finding');
+  assert.equal(await grow(id), 4);
+  const [t] = await ownTopics(A); assert.deepEqual([t.state, t.found], ['ready', 4]);
+  assert.deepEqual((await q('select value from topic_sources where topic_id=$1 order by 1', [id])).map((s) => s.value), ['https://one.test/feed', 'https://three.test/feed', 'https://two.test/feed'], 'a site that did not work is dropped');
+
+  const mine = await getFeed({ visitor: A, profile: { ...empty, topics: [id] } });
+  assert.deepEqual(mine.map((i) => i.title).sort(), ['Index funds', 'Save more', 'Shared story', 'Tax basics']);
+  assert.ok(mine.every((i) => i.topic === 'Personal finance' && i.summarised)); assert.match(mine[0].reason, /^about /);
+  const theirs = await getFeed({ visitor: B, profile: empty });
+  assert.deepEqual(theirs.map((i) => [i.title, i.topic]), [['Shared story', 'Career growth']], 'nobody else sees the items, or that the topic exists');
+  assert.equal((await getFeed({ visitor: B, profile: { ...empty, topics: [id] } })).length, 0, 'even when they ask for its number');
+  const only = mine.find((i) => i.title === 'Tax basics')!.id;
+  assert.equal((await getFeed({ visitor: B, profile: empty, only })).length, 0); assert.equal((await getFeed({ visitor: '', profile: empty, only })).length, 0);
+
+  // Judged once: the next update looks only at what is new.
+  judged = 0; pages['https://one.test/feed'] = rss('one.test', ['Save more', 'bad idea', 'Pension guide']);
+  assert.equal(await grow(id), 1); assert.equal(judged, 1);
+  // When the AI cannot be reached nothing is let through unchecked, and it is tried again later.
+  down = true; pages['https://one.test/feed'] = rss('one.test', ['Cheap loans']); assert.equal(await grow(id), 0); down = false; assert.equal(await grow(id), 1);
+
+  // Voting and saving work for the owner only.
+  const { POST } = await import('../app/api/react/route');
+  const react = (v: string) => POST(new NextRequest('https://n.test/api/react', { method: 'POST', headers: { cookie: `sift_visitor=${v}` }, body: JSON.stringify({ id: only, vote: 1, saved: true }) }));
+  assert.equal((await react(B)).status, 404); assert.equal((await react(A)).status, 200);
+});
+
+test('limits, overlaps and refusals', async () => {
+  const { q } = await import('../lib/db'), { addTopic, ownTopics, removeTopic } = await import('../lib/own'), { change, profile, topicIds } = await import('../lib/visitor');
+  const [{ id: ai }] = await q<{ id: number }>(`select id from topics where name='AI and technology'`);
+  plan = { ...good, same: ai };
+  assert.deepEqual(await addTopic(A, 'ai tools', false, yes), { same: { id: ai, name: 'AI and technology' } });
+  assert.equal((await ownTopics(A)).length, 1, 'nothing is added until they decide');
+  assert.ok('topic' in await addTopic(A, 'ai tools', true, yes));
+  asked = []; assert.deepEqual(await addTopic(A, 'ai AND technology', true, yes), { same: { id: ai, name: 'AI and technology' } }); assert.equal(asked.length, 0, 'the same name needs no AI');
+  plan = { ok: false }; await assert.rejects(addTopic(A, 'Poker tips', false, yes), /cannot add/);
+  plan = good;
+  await assert.rejects(addTopic(A, 'personal FINANCE', false, yes), /already added/); await assert.rejects(addTopic(A, 'Porn', false, yes), /cannot add/);
+  await assert.rejects(addTopic(A, 'Gardening', false, async () => false), /tomorrow/);
+  await addTopic(A, 'Gardening', false, yes); await assert.rejects(addTopic(A, 'Cricket', false, yes), /up to 3/);
+  await addTopic(B, 'Gardening', false, yes); assert.equal((await ownTopics(B)).length, 1, 'two people can have the same topic');
+
+  const [b] = await ownTopics(B), ids = await topicIds(A); assert.ok(!ids.includes(b.id));
+  const p = await profile(A); assert.equal(change(p, { topics: [b.id] }, ids), 'Choose at least one topic', "another person's topic cannot be chosen");
+  await removeTopic(A, b.id); assert.equal((await ownTopics(B)).length, 1, 'or removed');
+  const g = (await ownTopics(A)).find((t) => t.name === 'Gardening')!; await removeTopic(A, g.id);
+  assert.ok(!(await profile(A)).topics.includes(g.id)); assert.equal((await ownTopics(A)).length, 2);
+});
+
+test('the daily jobs keep personal topics apart, and deleting everything removes them', async () => {
+  const { q } = await import('../lib/db'), { addTopic, growAll, ownTopics } = await import('../lib/own'), { collect } = await import('../lib/run'), { getFeed } = await import('../lib/feed');
+  await q(`update topics set checked_at=now() - interval '1 day' where owner is not null`);
+  await q(`update profiles set updated_at=now() - interval '9 days' where visitor=$1`, [B]); await q('delete from views where visitor=$1', [B]);
+  assert.match(await growAll(), /^Updated 2 of 2/, 'people who stopped coming are skipped');
+  // The shared collection finds a page that was only known from a personal topic.
+  const [{ id: biz }] = await q<{ id: number }>(`select id from topics where name='Business and startups'`);
+  await q('delete from sources'); await q(`insert into sources (kind, value, topic_id) values ('feed','https://three.test/feed',$1)`, [biz]);
+  assert.match(await collect(), /^Added 1 of 1/);
+  assert.ok((await getFeed({ visitor: B, profile: empty })).some((i) => i.title === 'Index funds'), 'it joins the shared feed');
+  assert.ok((await getFeed({ visitor: A, profile: { ...empty, topics: [(await ownTopics(A))[0].id] } })).some((i) => i.title === 'Index funds' && i.topic === 'Personal finance'), 'and stays under their own topic for its owner');
+
+  plan = good; await addTopic(C, 'Chess', false, yes);
+  const { DELETE } = await import('../app/api/me/route');
+  await DELETE(new NextRequest('https://n.test/api/me', { method: 'DELETE', headers: { cookie: `sift_visitor=${A}` } }));
+  assert.equal((await ownTopics(A)).length, 0); assert.equal((await q('select 1 from finds')).length, 0);
+  await q(`update items set created_at=now() - interval '2 days' where status='found'`); await collect();
+  assert.equal((await q(`select 1 from items where status='found'`)).length, 0, 'items nobody has any more are cleared');
+  await q(`update topics set created_at=now() - interval '3 days' where owner=$1`, [C]); await growAll();
+  assert.equal((await ownTopics(C)).length, 0, 'a topic from someone who never finished starting is removed');
+});
+
+test('topics added before signing in come along', async () => {
+  const { q } = await import('../lib/db'), { ownTopics } = await import('../lib/own'), { signIn } = await import('../lib/account'), { save, profile, topicIds } = await import('../lib/visitor');
+  const D = uuid('d'), E = uuid('e'); plan = good;
+  await q(`insert into topics (name, color, owner, state) values ('Chess','#fff',$1,'ready'),('Yoga','#fff',$1,'ready'),('chess','#fff',$2,'ready'),('Jazz','#fff',$2,'ready')`, [D, E]);
+  const who = { provider: 'email' as const, subject: 'd@x.test', label: 'd@x.test', name: '', email: 'd@x.test' };
+  await save(D, { ...empty, topics: (await topicIds(D)).slice(0, 1) }); await signIn(who, { id: D, user: null });
+  await save(E, empty); await signIn(who, { id: E, user: null });
+  assert.deepEqual((await ownTopics(D)).map((t) => t.name), ['Chess', 'Yoga', 'Jazz']); assert.equal((await ownTopics(E)).length, 0); assert.equal((await profile(D)).topics.length, 2);
+});
+
+test('accounts are offered only to people Google lets in', async () => {
+  const { q } = await import('../lib/db'), { mayConnect } = await import('../lib/connect'), D = uuid('d'), F = uuid('f');
+  assert.equal(await mayConnect(D), false); assert.equal(await mayConnect(''), false);
+  process.env.CONNECT_TESTERS = 'x@x.test, D@x.test'; assert.equal(await mayConnect(D), true); delete process.env.CONNECT_TESTERS;
+  await q(`insert into connections (visitor, platform, secret, account) values ($1,'youtube','s','a')`, [F]); assert.equal(await mayConnect(F), true, 'someone already connected keeps the option');
+  process.env.CONNECT_OPEN = 'on'; assert.equal(await mayConnect(''), true); delete process.env.CONNECT_OPEN;
+});

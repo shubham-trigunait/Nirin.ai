@@ -10,6 +10,7 @@ import { summarise } from './summary';
 import { canonical } from './text';
 import { SOURCE_KINDS, type Candidate, type Source, type Topic } from './types';
 
+const THIN = 5; // a topic with fewer items than this is named in the daily report
 const MAX_NEW = Number(process.env.MAX_NEW_PER_RUN || 150);
 
 function gather(s: Source): Promise<Candidate[]> {
@@ -78,7 +79,7 @@ export async function collect(): Promise<string> {
   if (!run) return 'A collection is already running. Check back in a few minutes.';
   let summary = 'Stopped by an error';
   try {
-    const topics = await q<Topic>('select * from topics order by id');
+    const topics = await q<Topic>('select * from topics where owner is null order by id');
     const sources = await q<Source>('select * from sources where enabled order by id');
     const found = new Map<string, Candidate>();
     let failed = 0, skipped = 0;
@@ -127,10 +128,12 @@ export async function collect(): Promise<string> {
     const mine = await syncAll();
     await refreshYouTube().catch(() => {});
     await q(`delete from items i where created_at < now() - interval '120 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
+    await q(`delete from items i where status='found' and created_at < now() - interval '1 day' and not exists (select 1 from finds f where f.item_id=i.id) and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from items i where status='mail' and created_at < now() - interval '30 days' and not exists (select 1 from reactions r where r.item_id=i.id and r.saved)`);
     await q(`delete from follows where via='import' and created_at < now() - interval '30 days'`); // YouTube's limit on keeping account data
+    const thin = await q<{ name: string }>(`select t.name from topics t where owner is null and (select count(*) from items i where i.topic_id=t.id and i.status='published') < ${THIN} order by id`);
     summary = `Added ${added} of ${looked} new items.` + (summaries ? ` Summarised ${summaries}.` : '') + (dropped ? ` Removed ${dropped} weaker items.` : '') + (mine ? ` Updated ${mine} connected ${mine === 1 ? 'account' : 'accounts'}.` : '') + (failed ? ` ${failed} sources failed.` : '') +
-      (skipped ? ` ${skipped} sources are waiting for a key.` : '') + (problem ? ` AI tagging had a problem, so keywords were used: ${problem.slice(0, 160)}` : '');
+      (skipped ? ` ${skipped} sources are waiting for a key.` : '') + (problem ? ` AI tagging had a problem, so keywords were used: ${problem.slice(0, 160)}` : '') + (thin.length ? ` Running low: ${thin.map((t) => t.name).join(', ')}.` : '');
     return summary;
   } finally {
     await q('update runs set finished_at=now(), summary=$2 where id=$1', [run.id, summary]);

@@ -34,6 +34,8 @@ export async function who(jar: Jar): Promise<{ id: string; user: User | null }> 
   if (anon && (await q('select 1 from users where id=$1', [anon])).length) return { id: '', user: null };
   return { id: anon, user: null };
 }
+/** The shared topics and the ones this person added. */
+export const topicIds = async (visitor: string) => (await q<{ id: number }>('select id from topics where owner is null or owner=$1 order by id', [visitor || null])).map((t) => t.id);
 
 /** As above, but gives newcomers an ID, and a function that sets its cookie. The ID is random and holds nothing about them. */
 export async function identify(req: NextRequest): Promise<{ id: string; user: User | null; remember: <T extends NextResponse>(res: T) => T }> {

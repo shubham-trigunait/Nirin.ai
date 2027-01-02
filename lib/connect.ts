@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { admit, votes } from './admit';
 import { classify } from './classify';
 import { q } from './db';
+import { judge } from './own';
 import { searches } from './persona';
 import { inbox, letters } from './sources/gmail';
 import { account, latest, search } from './sources/youtube';
@@ -17,10 +18,19 @@ export type Kind = keyof typeof SCOPES;
 const clientReady = () => !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET && vaultReady();
 /** Reading mail needs its own approval from Google, so it stays off until someone has set that up. */
 export const ready: Record<Kind, () => boolean> = { youtube: clientReady, email: () => clientReady() && process.env.GMAIL === 'on' };
+/**
+ * Until Google approves the app, it turns away everyone who is not on its list of test users. Others are not offered a button that would fail.
+ * CONNECT_OPEN=on offers it to everyone. CONNECT_TESTERS lists the test users' addresses.
+ */
+export async function mayConnect(visitor: string): Promise<boolean> {
+  if (process.env.CONNECT_OPEN === 'on') return true;
+  const list = `${process.env.CONNECT_TESTERS ?? ''},${process.env.CONTACT_EMAIL ?? ''}`.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  return !!visitor && ((await connections(visitor)).length > 0 || (await q<{ email: string | null }>('select email from identities where user_id=$1', [visitor])).some((i) => !!i.email && list.includes(i.email.toLowerCase())));
+}
 /** Accounts of one kind that one person can connect. */
 export const MOST = 5;
-/** YouTube allows 100 searches a day for the whole app. Each person's update uses up to five, and the app's own sources need a few. */
-const SEARCHERS = Number(process.env.MAX_DAILY_SEARCHERS || 17);
+/** YouTube allows 100 searches a day for the whole app. Each person's update uses up to five, the app's own sources need about ten, and new personal topics use up to eighteen. */
+const SEARCHERS = Number(process.env.MAX_DAILY_SEARCHERS || 14);
 const HOUR = 3600_000;
 
 export type Connection = { id: string; visitor: string; platform: Kind; account: string; holder: string; name: string; secret: string; state: string; note: string; found: number; synced_at: Date | null; searched_at: Date | null };
@@ -96,16 +106,23 @@ async function syncYouTube(c: Connection, token: string) {
   const channels = (await q<{ handle: string }>(`select handle from follows where visitor=$1 and platform='youtube' and (via='added' or (via='import' and source=$2))`, [visitor, c.id])).map((f) => f.handle);
   const list: Candidate[] = await latest(channels, token);
 
-  const topics = await q<Topic>('select * from topics order by id'), p = await profile(visitor);
+  const topics = await q<Topic>('select * from topics where owner is null or owner=$1 order by id', [visitor]), p = await profile(visitor);
+  const extra = new Map<number, Candidate[]>(); // for topics this person added, which never join the shared feed
   const [{ n, mineToo }] = await q(`select count(distinct visitor) filter (where visitor <> $1)::int as n, count(*) filter (where visitor = $1)::int as "mineToo" from connections where searched_at > now() - interval '20 hours'`, [visitor]);
   if (n < SEARCHERS && !mineToo) { // one round of searches a day per person, however many accounts
     await q('update connections set searched_at=now() where id=$1', [c.id]);
     const chosen = topics.filter((t) => !p.topics.length || p.topics.includes(t.id));
-    for (const s of searches(p.answers, chosen, Math.floor(Date.now() / 86400_000))) {
-      try { list.push(...(await search(s.text, s.length, token)).slice(0, 12).map((v) => ({ ...v, sourceTopicId: s.topicId }))); } catch { break; } // the day's allowance is used up
+    const own = chosen.filter((t) => t.owner), day = Math.floor(Date.now() / 86400_000);
+    const wanted = [...own.slice(0, 3).map((t) => ({ text: t.name, length: 'medium' as const, topicId: t.id })), ...searches(p.answers, chosen.filter((t) => !t.owner), day)].slice(0, 5);
+    for (const s of wanted) {
+      try {
+        const videos = (await search(s.text, s.length, token)).slice(0, 12).map((v) => ({ ...v, sourceTopicId: s.topicId }));
+        if (own.some((t) => t.id === s.topicId)) extra.set(s.topicId!, videos); else list.push(...videos);
+      } catch { break; } // the day's allowance is used up
     }
   }
-  const { bodies, urls } = await admit(list, topics, await votes(), 200);
+  for (const [id, videos] of extra) await judge(topics.find((t) => t.id === id)!, videos, 15);
+  const { bodies, urls } = await admit(list, topics.filter((t) => !t.owner), await votes(), 200);
   const picked = await q(`insert into picks (visitor, item_id, source) select $1, id, $3 from items where status='published' and url in (select jsonb_array_elements_text($2::text::jsonb)) on conflict do nothing returning item_id`, [visitor, JSON.stringify(urls), c.id]);
   await summarise(bodies);
   return { found: picked.length, name: me.name };
@@ -117,7 +134,7 @@ async function syncMail(c: Connection, token: string) {
   const known = await q<{ ref: string }>('select ref from items where source=$1', [c.id]);
   const hidden = await q<{ handle: string }>(`select handle from follows where visitor=$1 and platform='email' and via='hidden'`, [c.visitor]);
   const list = await letters(token, c.account, since, { messages: new Set(known.map((k) => k.ref)), senders: new Set(hidden.map((h) => h.handle)) });
-  const topics = await q<Topic>('select * from topics order by id'), { verdicts } = await classify(list, topics, { liked: [], disliked: [] });
+  const topics = await q<Topic>('select * from topics where owner is null or owner=$1 order by id', [c.visitor]), { verdicts } = await classify(list, topics, { liked: [], disliked: [] });
   const bodies = new Map<number, string>();
   for (const [i, l] of list.entries()) {
     const v = verdicts[i];

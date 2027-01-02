@@ -3,10 +3,11 @@ import { q } from './db';
 import { canonical } from './text';
 import type { Candidate, Topic } from './types';
 
+/** An item found for someone's own topic (status 'found') joins the shared feed when the daily job finds it too. */
 export async function store(c: Candidate, v: Partial<Verdict> & { topicId: number | null; score: number; reason: string }, status: string) {
   const rows = await q<{ id: number }>(
     `insert into items (platform,url,title,excerpt,creator,creator_url,thumb,embed_id,format,topic_id,score,reason,status,published_at,tags,judged_by)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15,$16) on conflict (url) do nothing returning id`,
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15,$16) on conflict (url) do update set topic_id=excluded.topic_id, score=excluded.score, reason=excluded.reason, tags=excluded.tags, judged_by=excluded.judged_by, status=excluded.status where items.status='found' and excluded.status='published' returning id`,
     [c.platform, canonical(c.url), c.title, c.excerpt, c.creator, c.creatorUrl, c.thumb, c.embedId, c.format, v.topicId, v.score, v.reason, status, c.publishedAt, v.tags || ' none ', v.by ?? 'keywords']);
   return rows[0]?.id ?? null;
 }
@@ -23,7 +24,7 @@ export async function admit(list: Candidate[], topics: Topic[], taste: { liked: 
   for (const c of list) { const url = canonical(c.url); if (+new Date(c.publishedAt) > Date.now() - 60 * 86400_000 && !found.has(url)) found.set(url, c); }
   const urls = [...found.keys()];
   const known = new Set(urls.length
-    ? (await q<{ url: string }>('select url from items where url in (select jsonb_array_elements_text($1::text::jsonb))', [JSON.stringify(urls)])).map((r) => r.url) : []);
+    ? (await q<{ url: string }>(`select url from items where status <> 'found' and url in (select jsonb_array_elements_text($1::text::jsonb))`, [JSON.stringify(urls)])).map((r) => r.url) : []);
   const fresh = urls.filter((u) => !known.has(u)).map((u) => found.get(u)!)
     .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt)).slice(0, max);
   const { verdicts, problem } = await classify(fresh, topics, taste);

@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { unlinkAll } from '@/lib/connect';
 import { q } from '@/lib/db';
-import { change, COOKIE, identify, profile, save, SESSION } from '@/lib/visitor';
+import { change, COOKIE, identify, profile, save, SESSION, topicIds } from '@/lib/visitor';
 import { busy } from '@/lib/limit';
 
 export async function POST(req: NextRequest) {
@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
   if (!b || typeof b !== 'object') return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   const { id, remember } = await identify(req);
   const p = await profile(id);
-  const problem = change(p, b, (await q<{ id: number }>('select id from topics order by id')).map((t) => t.id));
+  const problem = change(p, b, await topicIds(id));
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   await save(id, p);
   return remember(NextResponse.json({ ok: true }));
@@ -22,6 +22,7 @@ export async function DELETE(req: NextRequest) {
   const { id } = await identify(req);
   await unlinkAll(id);
   await q('delete from items where owner=$1', [id]);
+  await q('delete from topics where owner=$1', [id]); // their sources and finds go with them
   for (const t of ['profiles', 'follows', 'reactions', 'views', 'picks', 'share_keys']) await q(`delete from ${t} where visitor=$1`, [id]);
   await q('delete from users where id=$1', [id]); // sessions and sign-in methods go with it
   const res = NextResponse.json({ ok: true });
