@@ -14,12 +14,17 @@ import { Swap } from './Swap';
 const SOURCE = 'https://datareportal.com/reports/digital-2027-global-overview-report';
 const YEAR = [['Jan', 31], ['Feb', 28], ['Mar', 31], ['Apr', 30], ['May', 31], ['Jun', 30], ['Jul', 31], ['Aug', 31], ['Sep', 30], ['Oct', 31], ['Nov', 30], ['Dec', 31]] as const;
 
+/** The year as tiles, a month to a row. */
+function Year() {
+  let day = 0;
+  return YEAR.map(([m, n]) => <div key={m}><span>{m}</span>{Array.from({ length: n }, (_, i) => <i key={i} data-gone={++day <= DAYS || undefined} />)}</div>);
+}
+
 /** What someone sees before they have an account: what Nirin is for, then the way in. */
 export function Landing() {
-  let day = 0;
   return (
     <div className="land">
-      <header><Link href="/" className="whoami"><Avatar size={36} /><strong>{APP_NAME}</strong></Link><Link className="link" href="/signin">Log in</Link></header>
+      <header className="clear"><Link href="/" className="whoami"><Avatar size={36} /><strong>{APP_NAME}</strong></Link><Link className="link" href="/signin">Log in</Link></header>
       <main>
         <div className="pitch">
         <section className="year">
@@ -30,8 +35,10 @@ export function Landing() {
             <a className="solid" href="#join">Build my feed</a>
           </div>
           <figure className="glass">
-            <div role="img" aria-label={`A calendar of one year. The first ${DAYS} days, 1 January to 11 February, are filled in as time spent scrolling.`}>
-              {YEAR.map(([m, n]) => <div key={m}><span>{m}</span>{Array.from({ length: n }, (_, i) => <i key={i} data-gone={++day <= DAYS || undefined} />)}</div>)}
+            <div className="cal" role="img" aria-label={`A calendar of one year. The first ${DAYS} days, 1 January to 11 February, are filled in as time spent scrolling.`}>
+              <div className="tiles"><Year /></div>
+              {/* A glass lens over 11 February. It holds copies of the tiles: one enlarged, one bent at the rim. Plain CSS, because iPhones ignore SVG filters behind glass. */}
+              <div className="lens" aria-hidden="true"><div><div className="tiles"><Year /></div></div><div><div className="tiles"><Year /></div></div></div>
             </div>
             <figcaption className="tiny">Source: <a href={SOURCE} target="_blank" rel="noopener noreferrer">DataReportal, Digital 2027</a>. 19 hours 18 minutes a week, worldwide average for internet users.</figcaption>
           </figure>
