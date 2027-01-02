@@ -8,7 +8,7 @@ import { SignIn } from './SignIn';
 export function Welcome({ note }: { note?: string }) {
   return (
     <div className="land alone"><main><section className="join"><div className="glass">
-      <Link href="/" className="orb" aria-label={`About ${APP_NAME}`}><img src="/nirin.webp" width={320} height={320} alt="" /></Link>
+      <Link href="/" className="orb" aria-label={`About ${APP_NAME}`}><img src="/nirin-blue.webp" width={320} height={320} alt="" /></Link>
       <h1>{APP_NAME}</h1>
       <p>{TAGLINE}</p>
       {note && <p className="notice" role="status">{note}</p>}

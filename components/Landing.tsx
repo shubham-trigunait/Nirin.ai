@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { googleReady, phoneReady } from '@/lib/account';
 import { APP_NAME, TAGLINE } from '@/lib/brand';
 import { emailReady } from '@/lib/mailer';
-import { Avatar } from './Icons';
 import { SignIn } from './SignIn';
 import { DAYS } from './days';
 import { Swap } from './Swap';
@@ -24,7 +23,7 @@ function Year() {
 export function Landing() {
   return (
     <div className="land">
-      <header className="clear"><Link href="/" className="whoami"><Avatar size={36} /><strong>{APP_NAME}</strong></Link><Link className="link" href="/signin">Log in</Link></header>
+      <header className="clear"><Link href="/" className="whoami"><img className="avatar" src="/nirin-blue.webp" width={36} height={36} alt="" /><strong>{APP_NAME}</strong></Link><Link className="link" href="/signin">Log in</Link></header>
       <main>
         <div className="pitch">
         <section className="year">
@@ -60,7 +59,7 @@ export function Landing() {
         </div>
         <section className="join" id="join">
           <div className="glass">
-            <span className="orb"><img src="/nirin.webp" width={320} height={320} alt="" /></span>
+            <span className="orb"><img src="/nirin-blue.webp" width={320} height={320} alt="" /></span>
             <h2>Hi, I am {APP_NAME}. What would you like to get better at?</h2>
             <p>Sign up, choose your topics, and start scrolling something better.</p>
             <SignIn google={googleReady()} email={emailReady()} phone={phoneReady()} />
