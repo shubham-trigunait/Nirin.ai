@@ -225,7 +225,7 @@ dialog::backdrop { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px
 .app:has(> .page) > .bar:not(:has(.title)) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; pointer-events: none; } .app:has(> .page) > .bar .tap { pointer-events: auto; }
 .sheet .sheetend { margin-inline: -1.1rem; padding-inline: 1.1rem; background: rgb(243 249 253 / .94); box-shadow: inset 0 1.5px 0 #fff, 0 -1px 0 rgb(40 105 160 / .1); } #account .signin { margin-bottom: .8rem; }
 /* A sheet opened from a dark video slide must not inherit that slide's white text. */
-dialog { color: var(--ink); } .sheet { background: rgb(247 251 254 / .93); } .sheet .sheetend { background: rgb(247 251 254 / .96); } .sheet :focus-visible, .menu :focus-visible { outline-color: var(--accent) !important; } .slide[data-kind=reel] .foot dialog .owner span { color: var(--soft); }
+dialog { color: var(--ink); } .slide[data-tone=film] .sheet .owner span, .slide[data-tone=film] .sheet .tiny { color: var(--soft); } .sheet { background: rgb(247 251 254 / .93); } .sheet .sheetend { background: rgb(247 251 254 / .96); } .sheet :focus-visible, .menu :focus-visible { outline-color: var(--accent) !important; } .slide[data-kind=reel] .foot dialog .owner span { color: var(--soft); }
 .app:has(> .page) > .bar:not(:has(.title)) .tap:not(:has(.avatar)) { background: rgb(255 255 255 / .6); -webkit-backdrop-filter: blur(6px) saturate(180%); backdrop-filter: blur(6px) saturate(180%); box-shadow: var(--rim), 0 5px 12px -6px rgb(25 80 130 / .45); }
 
 /* The top bar: picture with today's ring, the number, the middle, and the screen's own button. */
@@ -248,3 +248,25 @@ dialog { color: var(--ink); } .sheet { background: rgb(247 251 254 / .93); } .sh
 .goalrow { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; } .goalrow h3 { margin: 0; } .goalrow .chips { flex-wrap: nowrap; } .goalrow .chips button { min-width: 50px; padding: 0 .8rem; } .progress a.link { display: inline-flex; align-items: center; color: var(--ink); }
 .done { align-items: center; justify-content: center; text-align: center; gap: .9rem; padding: 1.4rem; background: #d9eefc; } .done h2 { font-size: 1.75rem; } .done p { margin: 0; max-width: 19rem; } .done .face { position: relative; width: 132px; height: 132px; display: grid; place-items: center; } .done .solid { margin-top: .5rem; width: 100%; max-width: 19rem; min-height: 52px; border-radius: 26px; } .done .link { color: var(--ink); text-align: center; }
 .detail .week li { grid-template-columns: minmax(0, 1fr); } .app > .bar + .page > :is(p, ul):first-child { margin-top: 0; }
+
+/*
+ * Full screen. The picture or colour of the post in view runs from edge to edge, behind the top bar too, and the buttons are glass on top of it.
+ * The YouTube player is never covered: it stays inside the feed, which ends where the bar begins, and the buttons sit below it.
+ */
+.app { --top: calc(58px + env(safe-area-inset-top)); overflow: hidden; }
+.behind { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: color-mix(in srgb, var(--c) 34%, var(--paper)); } .slide > .behind { top: calc(var(--top) * -1); } .slide { position: relative; } .slide > :not(.behind):not(dialog) { position: relative; }
+.behind img { width: 100%; height: 100%; object-fit: cover; } .behind[data-tone=film] { background: var(--night); } .behind[data-tone=film] img { filter: blur(26px) saturate(150%) brightness(.5); transform: scale(1.25); } .behind[data-soft] img { filter: blur(18px) saturate(130%); transform: scale(1.2); }
+.app:has(> .feed) > .bar { background: none; min-height: var(--top); } .app[data-glass] > .bar { background: none; } .app[data-glass] > .bar::before { content: ''; position: absolute; inset: calc(env(safe-area-inset-top) + 2px) .5rem 0; z-index: -1; border-radius: 28px; background: rgb(255 255 255 / .66); -webkit-backdrop-filter: blur(12px) saturate(180%); backdrop-filter: blur(12px) saturate(180%); box-shadow: var(--rim), 0 10px 24px -14px rgb(10 40 70 / .6); } .app[data-glass] > .bar { position: relative; padding-inline: 12px; }
+.app[data-glass] .bar :is(.switch, .tap:not(:has(.avatar))) { background: none; box-shadow: none; }
+
+.slide:is(.done, .asking, .invite) { background: none; }
+.slide[data-tone=film] { background: var(--night); color: #f3f9fe; } .slide[data-tone=film] .owner span { color: #c8ddee; } .slide[data-tone=film] .reading li::before { background: #7cc8fa; } .slide[data-tone=film] .tiny { color: #c8ddee; }
+.said { display: flex; flex-direction: column; gap: inherit; flex: none; }
+.slide[data-tone=art] .reading { justify-content: safe flex-end; padding: 19dvh .6rem .3rem; } .slide[data-tone=art] .said { padding: 1.15rem 1.1rem; border-radius: 28px; } .slide[data-tone=art] .reading:is([data-fit="2"], [data-fit="3"], [data-fit="4"]) { padding-top: 11dvh; } .slide[data-tone=art] .reading[data-fit="4"] { padding-top: .5rem; }
+.slide[data-tone=art] .said, .slide[data-tone=art] .foot { background: rgb(255 255 255 / .8); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); box-shadow: var(--rim), 0 16px 32px -18px rgb(10 40 70 / .7); }
+.slide:is([data-tone=art], [data-tone=film]) .foot { margin: .3rem .6rem calc(.5rem + env(safe-area-inset-bottom)); padding: .5rem .9rem .1rem; border-radius: 28px; } .slide:is([data-tone=art], [data-tone=film]) .acts { background: none; box-shadow: none; margin: 0 -.5rem; } .slide:is([data-tone=art], [data-tone=film]) .acts .open { padding-left: .5rem; }
+.slide[data-tone=film] .foot { background: rgb(255 255 255 / .13); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .24), inset 2px 3px 2px -1px rgb(255 255 255 / .5), inset -2px -3px 2px -1px rgb(255 255 255 / .25); } .slide[data-tone=film] .acts button[aria-pressed=true] { color: #9fd6fb; }
+.slide[data-kind=reel] .foot { margin-top: .35rem; padding-block: 0; } .slide[data-kind=reel] .foot:has(.by) { padding-top: .3rem; } .slide[data-kind=reel] .acts button { width: 42px; height: 54px; }
+.acts .named { flex: 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.25; } .named strong, .named small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .named strong { font-size: .95rem; font-weight: 650; } .named small { font-size: .82rem; font-weight: 400; color: #c8ddee; }
+@media (max-width: 359px) { .slide[data-kind=reel] .acts button { width: 37px; } .acts:has(button:nth-of-type(5)) .named { font-size: inherit; } .named strong { font-size: .86rem; } .named small { font-size: .76rem; } }
+@media (prefers-reduced-transparency: reduce) { .slide[data-tone=art] :is(.said, .foot), .app[data-glass] > .bar::before { background: #fff; } .slide[data-tone=film] .foot { background: #1b3650; } }

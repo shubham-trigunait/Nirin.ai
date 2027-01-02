@@ -5,6 +5,7 @@ import { ago } from '@/lib/ago';
 import { send } from '@/lib/send';
 import { PLATFORMS, type FeedItem } from '@/lib/types';
 import { Audience, SharedBy } from './Audience';
+import { Behind, toneOf, type Art } from './Behind';
 import { Face } from './Face';
 import { Icon } from './Icons';
 import { learned } from './learning';
@@ -25,8 +26,8 @@ function embedUrl(i: FeedItem, auto: boolean): string | null {
 const inGmail = (i: FeedItem) => i.url.startsWith('https://mail.google.com/');
 const site = (i: FeedItem) => (i.platform === 'web' ? new URL(i.url).hostname.replace(/^www\./, '') : PLATFORMS[i.platform]);
 
-type Props = { item: FeedItem; n: number; active: boolean; near: boolean; sound: Sound; hear: (on: boolean) => void; plain: boolean; last: boolean };
-export const Slide = memo(function Slide({ item, n, active, near, sound, hear, plain, last }: Props) {
+type Props = { item: FeedItem; n: number; active: boolean; near: boolean; sound: Sound; hear: (on: boolean) => void; plain: boolean; last: boolean; art?: Art; onArt: (id: number, a: Art) => void };
+export const Slide = memo(function Slide({ item, n, active, near, sound, hear, plain, last, art, onArt }: Props) {
   const [vote, setVote] = useState(item.vote);
   const [saved, setSaved] = useState(item.saved);
   const [note, setNote] = useState(''), [sheet, setSheet] = useState<'audience' | 'by' | ''>(''), [posted, setPosted] = useState(item.posted);
@@ -42,7 +43,8 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
   const reads = item.platform === 'web' || (yt && !short) || !src;
 
   return (
-    <article className="slide" data-n={n} data-kind={short ? 'reel' : reads ? 'read' : 'card'} style={{ '--c': item.color ?? '#BFE0F6' } as React.CSSProperties} aria-label={item.title}>
+    <article className="slide" data-n={n} data-kind={short ? 'reel' : reads ? 'read' : 'card'} data-tone={toneOf(item, art)} style={{ '--c': item.color ?? '#BFE0F6' } as React.CSSProperties} aria-label={item.title}>
+      {near && <Behind item={item} art={art} onArt={onArt} />}
       {reads ? <Reading item={item} src={src} active={active} near={near} plain={plain} /> : (
         <div className="stage">
           <div className={short ? 'tall' : 'card'} data-slot={short || undefined}>
@@ -52,12 +54,11 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
         </div>
       )}
       <footer className="foot">
-        {!reads && short && <h2>{item.title}</h2>}
         {by && (<div className="by"><Link href={`/u/${by.username}`}><Face photo={by.photo} size={22} /><span>{by.mine ? 'Shared by you' : <>Shared by <strong>@{by.username}</strong>{by.more > 0 && ` and ${by.more} ${by.more === 1 ? 'other' : 'others'}`}</>}</span></Link>{!by.mine && <button onClick={() => setSheet('by')} aria-haspopup="dialog" aria-label={`Report this or hide @${by.username}`}><Icon name="more" /></button>}</div>)}
-        <p className="owner">{item.creator_url ? <a href={item.creator_url} target="_blank" rel="noopener">{item.creator}</a> : <strong>{item.creator}</strong>}
-          <span role="status" suppressHydrationWarning>{note || (yt && sound === 'blocked' ? 'Tap the video for sound' : last ? 'You are all caught up' : `${site(item)}, ${ago(item.published_at)}`)}</span></p>
+        {!short && <p className="owner">{item.creator_url ? <a href={item.creator_url} target="_blank" rel="noopener">{item.creator}</a> : <strong>{item.creator}</strong>}
+          <span role="status" suppressHydrationWarning>{note || (yt && sound === 'blocked' ? 'Tap the video for sound' : last ? 'You are all caught up' : `${site(item)}, ${ago(item.published_at)}`)}</span></p>}
         <div className="acts">
-          <a className="open" href={item.url} target="_blank" rel="noopener"><Icon name="open" />{inGmail(item) ? 'Open in Gmail' : item.format === 'article' ? 'Full article' : item.format === 'podcast' ? 'Full episode' : site(item)}</a>
+          {short ? <a className="open named" href={item.url} target="_blank" rel="noopener" aria-label={`${item.title}, by ${item.creator}. Open on YouTube`}><strong>{item.title}</strong><small role="status">{note || (sound === 'blocked' ? 'Tap the video for sound' : last ? 'You are all caught up' : item.creator)}</small></a> : <a className="open" href={item.url} target="_blank" rel="noopener"><Icon name="open" />{inGmail(item) ? 'Open in Gmail' : item.format === 'article' ? 'Full article' : item.format === 'podcast' ? 'Full episode' : site(item)}</a>}
           {yt && !plain && <button onClick={() => hear(sound !== 'on')} aria-label={sound === 'on' ? 'Turn sound off' : 'Turn sound on'}><Icon name={sound === 'on' ? 'sound' : 'muted'} /></button>}
           <button onClick={() => cast(1)} aria-pressed={vote === 1} aria-label="More like this"><Icon name="up" fill={vote === 1} /></button>
           <button onClick={() => cast(-1)} aria-pressed={vote === -1} aria-label="Less like this"><Icon name="up" flip fill={vote === -1} /></button>
@@ -69,13 +70,12 @@ export const Slide = memo(function Slide({ item, n, active, near, sound, hear, p
       {sheet === 'by' && by && <SharedBy id={item.id} username={by.username} onDone={setNote} onClose={() => setSheet('')} />}
     </article>
   );
-}, (a, b) => a.item === b.item && a.n === b.n && a.active === b.active && a.near === b.near && a.last === b.last && a.sound === b.sound && a.plain === b.plain);
+}, (a, b) => a.item === b.item && a.n === b.n && a.active === b.active && a.near === b.near && a.last === b.last && a.sound === b.sound && a.plain === b.plain && a.art === b.art);
 
 /** An article, episode or long video as one screen: headline and points, shrunk step by step until all of it fits. */
 function Reading({ item, src, active, near, plain }: { item: FeedItem; src: string | null; active: boolean; near: boolean; plain: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(0);
-  const [broken, setBroken] = useState(false);
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
     const measure = () => { for (let f = 0; f <= 4; f++) { el.dataset.fit = String(f); if (el.scrollHeight <= el.clientHeight + 1 || f === 4) { setFit(f); break; } } };
@@ -83,18 +83,20 @@ function Reading({ item, src, active, near, plain }: { item: FeedItem; src: stri
     const watch = new ResizeObserver(measure); watch.observe(el);
     document.fonts?.ready.then(measure);
     return () => watch.disconnect();
-  }, [item, near, broken]);
+  }, [item, near]);
   const video = item.platform === 'youtube';
   return (
     <div className="reading" ref={box} data-fit={fit}>
       {video ? (
         <div className="wide" data-slot>{item.thumb && near && <img src={item.thumb} alt="" />}
           {plain && active && <iframe src={src!} title={item.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}</div>
-      ) : item.thumb && near && !broken && <img className="pic" src={item.thumb} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />}
-      <h2>{item.title}</h2>
-      {item.bullets.length > 0 && <ul>{item.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
-      {!item.summarised && item.bullets.length > 0 && <p className="tiny">{item.excerpt ? 'From the introduction. ' : ''}Full summary not ready yet.</p>}
-      {item.format === 'podcast' && item.embed_id && active && <audio controls preload="none" src={item.embed_id} />}
+      ) : null}
+      <div className="said">
+        <h2>{item.title}</h2>
+        {item.bullets.length > 0 && <ul>{item.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+        {!item.summarised && item.bullets.length > 0 && <p className="tiny">{item.excerpt ? 'From the introduction. ' : ''}Full summary not ready yet.</p>}
+        {item.format === 'podcast' && item.embed_id && active && <audio controls preload="none" src={item.embed_id} />}
+      </div>
     </div>
   );
 }

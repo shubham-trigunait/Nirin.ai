@@ -11,12 +11,13 @@ import { Today } from './Today';
 const TABS = [['/', 'Feed', 'feed'], ['/ideas', 'Ideas', 'ideas'], ['/goals', 'Goals', 'goals'], ['/library', 'Library', 'library']] as const;
 
 /** The person's own picture opens the menu, and the number beside it opens their progress. The middle names the screen, or holds 'mid'. Whatever the screen needs goes on the right. */
-export function Shell({ at, face, right, mid, dark, back, title, children }: { mid?: React.ReactNode; at: string; face: Person; /** Shows a way back in place of the menu. */ back?: string; title?: string; right?: React.ReactNode; dark?: boolean; children: React.ReactNode }) {
+export function Shell({ at, face, right, mid, dark, glass, behind, back, title, children }: { mid?: React.ReactNode; at: string; face: Person; /** Shows a way back in place of the menu. */ back?: string; title?: string; right?: React.ReactNode; dark?: boolean; /** The bar sits on a picture, so it needs glass under it. */ glass?: boolean; /** Fills the screen behind everything. */ behind?: React.ReactNode; children: React.ReactNode }) {
   const menu = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false), [day, setDay] = useState(false), p = useProgress();
   useEffect(() => { const d = menu.current; if (open && !d?.open) d?.showModal(); if (!open && d?.open) d.close(); }, [open]);
   return (
-    <div className="app" data-dark={dark || undefined}>
+    <div className="app" data-dark={dark || undefined} data-glass={glass || undefined}>
+      {behind}
       <header className="bar">
         <div className="left">{back ? <Link className="tap" href={back} aria-label="Back"><Icon name="right" flip /></Link> : <>
           <button className="tap ringed" onClick={() => setOpen(true)} aria-label="Menu"><Ring done={p?.posts ?? 0} goal={p?.goal ?? 10} size={48} width={3.5} /><Face photo={face.photo} size={36} /></button>

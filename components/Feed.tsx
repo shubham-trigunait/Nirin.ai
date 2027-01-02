@@ -7,6 +7,7 @@ import { send } from '@/lib/send';
 import { FORMATS, PLATFORMS, type FeedItem } from '@/lib/types';
 import type { Own } from '@/lib/own';
 import { Ask } from './Ask';
+import { Behind, toneOf, type Art } from './Behind';
 import { Avatar, Icon } from './Icons';
 import { learned as finished, minutes, rested, spent, things, useProgress } from './learning';
 import { Player, type PlayerHandle, type Sound } from './Player';
@@ -40,6 +41,7 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
   const [failed, setFailed] = useState(false);
   const [sound, setSound] = useState<Sound>('off'), [plain, setPlain] = useState(false);
   const player = useRef<PlayerHandle>(null);
+  const [arts, setArts] = useState<Record<number, Art>>({}), onArt = useCallback((id: number, a: Art) => setArts((m) => (m[id] === a ? m : { ...m, [id]: a })), []);
   const hear = useCallback((on: boolean) => player.current?.sound(on), []);
   const [sheet, setSheet] = useState(false), [views, setViews] = useState(false);
   const p = useProgress(false), [stop, setStop] = useState<number | null>(null); // the post after which the place to stop comes
@@ -154,10 +156,12 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
   const notNow = (k: 'connect') => { try { localStorage.setItem(LATER, JSON.stringify({ ...later(), [k]: Date.now() })); } catch { /* private window */ } go(1); };
   const filtered = !!(filters.format || filters.from);
   const video = now?.kind === 'item' && now.item.platform === 'youtube' && now.item.embed_id ? now.item : null;
-  const dark = now?.kind === 'item' && now.item.format === 'short' && now.item.platform === 'youtube';
+  const shown = now?.kind === 'item' ? now.item : null, tone = shown ? toneOf(shown, arts[shown.id]) : 'plain';
+  // The phone's own bar above the page takes the same colour.
+  useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', tone === 'film' ? '#0c2135' : '#fdfeff'); }, [tone]);
 
   return (
-    <Shell at="/" face={face} dark={dark} back={back} title={person && `@${person}`} mid={!person && <button className="switch" onClick={() => setViews(true)} aria-haspopup="dialog" aria-label={`Showing ${viewName(filters, topics)}. Change`}><span>{viewName(filters, topics)}</span><Icon name="down" /></button>} right={!person && <button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
+    <Shell at="/" face={face} dark={tone === 'film'} glass={tone === 'art'} behind={shown ? <Behind item={shown} art={arts[shown.id]} /> : <div className="behind" />} back={back} title={person && `@${person}`} mid={!person && <button className="switch" onClick={() => setViews(true)} aria-haspopup="dialog" aria-label={`Showing ${viewName(filters, topics)}. Change`}><span>{viewName(filters, topics)}</span><Icon name="down" /></button>} right={!person && <button className="tap" data-on={filtered || undefined} onClick={() => setSheet(true)} aria-label="Filter"><Icon name="tune" /></button>}>
       {!!entries.length && (news || finding.length > 0) && (
         <div className="strip" role="status">
           <span>{news ? (news.state === 'ready' ? `${news.name} is ready` : `Nothing good on ${news.name} yet. I will look again tomorrow.`) : `Finding the best on ${finding[0].name}`}</span>
@@ -165,7 +169,7 @@ export function Feed({ initial, questions, page, since, face, topics, own, conne
         </div>)}
       <main className="feed" ref={box} tabIndex={-1}>
         {entries.map((e, n) => e.kind === 'item'
-          ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} sound={n === active ? sound : 'off'} hear={hear} plain={plain} last={n === entries.length - 1 && !more} />
+          ? <Slide key={`i${e.item.id}`} item={e.item} n={n} active={n === active} near={Math.abs(n - active) < 3} sound={n === active ? sound : 'off'} hear={hear} plain={plain} last={n === entries.length - 1 && !more} art={arts[e.item.id]} onArt={onArt} />
           : e.kind === 'rest' ? (
             <section key="rest" className="slide done" data-n={n} aria-label="Your goal for today">
               <div className="face"><Ring done={1} goal={1} size={132} width={6} /><Avatar size={106} /></div><h2>That is your {p?.goal ?? 10} for today</h2>
